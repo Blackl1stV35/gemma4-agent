@@ -1,0 +1,227 @@
+"""Kernel B: mini local re-implementation of the swegemma agent loop on real Gemma 4 E4B (GGUF via llama-server).
+Approximate fidelity: no code_analyzer or graph tools, shared dependency set, 50 tool calls, 25 minutes per task.
+Writes traces and metrics to /kaggle/working."""
+import subprocess, os, sys, json, time, re, shutil, tarfile, urllib.request, glob, traceback
+
+W = "/kaggle/working"
+COMP = "/kaggle/input/gemma-4-developer-agent"
+BUILD = glob.glob("/kaggle/input/*llamacpp-build*")[0]
+CONFIG = json.loads(r'''{"task_ids": ["fastapi_14786", "fastapi_14791", "rich_3278", "rich_4077", "requests_6589", "requests_7205"], "variants": ["baseline", "v4"], "max_calls": 50, "max_minutes": 25}''')
+PROMPTS = {"baseline": json.loads(r'''"You are a software engineer fixing an issue in a Python repository located at /workspace.\n\nTask description:\n{problem_description}\n\nWork in this order.\n\n1. Locate the code. Ask the code_analyzer tool where the relevant symbols live, or use search_similar_code and get_code_neighbors with a dotted symbol name. Read only the lines you need with read_file.\n2. Reproduce the problem. Write a short script to /tmp/repro.py with run_command and run it. Never create scratch files inside /workspace.\n3. Make the smallest correct change to library code with edit_file. Keep each edit small. Do not edit test files, conftest.py, pytest.ini, pyproject.toml, tox.ini or setup.cfg.\n4. Verify. Run /tmp/repro.py again, then run only the one test file or test method closest to the changed code, for example pytest tests/test_x.py -k name. Never run bare pytest, pytest ., or a full-repo sweep: it times out and wastes your budget. Some existing tests may already be broken or missing fixtures; ignore those failures and never try to repair tests.\n5. Check git status with run_command, and delete any stray files you created in /workspace.\n6. Call submit_patch as your last tool action, then reply with one sentence describing the fix.\n\nRules.\n- The environment is offline. Do not install packages. Do not search outside /workspace.\n- Never create, modify or delete test files. For documentation-code tasks, edit the executable code under docs_src/.\n- Submit a non-empty patch: check that patch_size and files_changed are above zero after submit_patch.\n- Aim to finish in about 10 tool calls: go from the issue text straight to the named files, edit, run one targeted test, submit.\n- Keep thinking short. After a brief plan, emit the next tool call instead of repeating your analysis.\n- Follow the existing code style and public API. Change behavior only as far as the issue requires.\n- If you are running low on tool calls, finish the best working change you have and call submit_patch.\n"'''), "v4": json.loads(r'''"You are a software engineer fixing an issue in a Python repository located at /workspace.\n\nTask description:\n{problem_description}\n\nWork in this order.\n\n1. Locate the code. Start with text search: run grep -rn --include=*.py -m3 \"identifier\" . | head -20 on distinctive names or error text from the issue, then read the best hit with read_file (windows of about 60 lines). If the issue names a function or class, also call get_code_neighbors on it, because its callers and callees are often edited together. Use search_similar_code only as a last resort, and call code_analyzer only if grep finds nothing. If a graph tool errors, stop using it and use grep.\n2. Reproduce the problem. From /workspace run a short script of under 15 lines through run_command, for example: cd /workspace && python3 /tmp/repro.py 2>&1 | tail -30. Create /tmp/repro.py with a heredoc in run_command, never inside /workspace. If an import fails, retry with PYTHONPATH=/workspace (or /workspace/src). Skip this step if an existing test already shows the bug.\n3. Edit library code with edit_file. Copy old_string exactly from the read_file output, 3 to 6 full lines so it is unique, one edit per call. If edit_file fails, re-read those lines and retry once with more context; after two failures use run_command with a python3 one-liner that does str.replace. Use write_file only to create new files, never to rewrite an existing one. Do not edit test files, conftest.py, pytest.ini, pyproject.toml, tox.ini or setup.cfg.\n4. Verify. Re-run the repro, then run only the one test file or method closest to the change, for example: cd /workspace && timeout 120 python3 -m pytest tests/test_x.py -k name -x -q --tb=short 2>&1 | tail -40. Find the test file with grep -rl. Never run bare pytest, pytest ., or a full-repo sweep. Some existing tests may already be broken or missing fixtures; ignore those failures and never try to repair tests.\n5. Run git status --short and git diff --stat. Delete only stray files you created, using rm on that exact path. If nothing is modified, go back and edit.\n6. Call submit_patch alone, in its own response, after your last edit and check. Never put it in the same response as edit_file, write_file or run_command. If patch_size is 0, edit and call it again; otherwise reply with one sentence describing the fix.\n\nRules.\n- The environment is offline. Do not install packages. Do not search outside /workspace.\n- Never run git commit, stash, reset, checkout, restore or clean.\n- Never create, modify or delete test files. For documentation-code tasks, edit the executable code under docs_src/.\n- Most fixes need 8 to 20 tool calls. By call 20 you must have made your first edit, even as a best guess. If the same command or edit fails twice, change approach; do not re-read lines you already read.\n- Keep thinking short. After a brief plan, emit the next tool call instead of repeating your analysis.\n- Follow the existing code style and public API. Change behavior only as far as the issue requires.\n- If you are running low on tool calls, finish the best working change you have and call submit_patch.\n"''')}
+MAXTOK = {"baseline": 16384, "v4": 16384}
+
+
+def sh(c, timeout=None):
+    print("$", c, flush=True)
+    return subprocess.run(c, shell=True, timeout=timeout)
+
+
+# ---------- environment ----------
+os.makedirs("/tmp/deps", exist_ok=True)
+sh(f"pip -q install --no-index --find-links={COMP}/wheels --target /tmp/deps pytest fastapi starlette pydantic httpx requests rich sqlmodel flask jinja2 typer 2>&1 | tail -3")
+sh("git config --global user.email a@b.c; git config --global user.name eval; git config --global --add safe.directory '*'")
+gguf = glob.glob(f"{BUILD}/model/**/*.gguf", recursive=True)[0]
+env = dict(os.environ, LD_LIBRARY_PATH=f"{BUILD}/bin:" + os.environ.get("LD_LIBRARY_PATH", ""))
+sh(f"chmod +x {BUILD}/bin/llama-server")
+srv = subprocess.Popen([f"{BUILD}/bin/llama-server", "-m", gguf, "--jinja", "-c", "32768", "-ngl", "99", "--port", "8080", "--host", "127.0.0.1"], stdout=open("/tmp/server.log", "w"), stderr=subprocess.STDOUT, env=env)
+for i in range(180):
+    time.sleep(5)
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3)
+        break
+    except Exception:
+        if srv.poll() is not None:
+            print(open("/tmp/server.log").read()[-3000:])
+            sys.exit(1)
+print("server ready", flush=True)
+
+# ---------- tools ----------
+TOOLS = [
+    {"type": "function", "function": {"name": "run_command", "description": "Run a bash command in /workspace and return its output.", "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}},
+    {"type": "function", "function": {"name": "read_file", "description": "Read a file with line numbers. Optional start_line and end_line (1-based).", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "start_line": {"type": "integer"}, "end_line": {"type": "integer"}}, "required": ["path"]}}},
+    {"type": "function", "function": {"name": "edit_file", "description": "Replace old_string with new_string in a file. old_string must match exactly once.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "old_string": {"type": "string"}, "new_string": {"type": "string"}}, "required": ["path", "old_string", "new_string"]}}},
+    {"type": "function", "function": {"name": "write_file", "description": "Create or overwrite a file.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}},
+    {"type": "function", "function": {"name": "get_status", "description": "Show tool calls used and remaining.", "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {"name": "submit_patch", "description": "Submit the current git diff as the final patch. Call it last.", "parameters": {"type": "object", "properties": {}}}},
+]
+CAP = 5000
+
+
+def trunc(s):
+    return s if len(s) <= CAP else s[: CAP // 2] + "\n...[truncated]...\n" + s[-CAP // 2:]
+
+
+class Task:
+    def __init__(self, t, variant):
+        self.t, self.variant, self.calls, self.submitted, self.patch = t, variant, 0, False, ""
+        self.dir = f"/tmp/ws/{t['instance_id']}_{variant}"
+        shutil.rmtree(self.dir, ignore_errors=True)
+        os.makedirs(self.dir)
+        with tarfile.open(f"{COMP}/snapshots/{t['instance_id']}.tgz") as tf:
+            tf.extractall(self.dir)
+        sh(f"cd {self.dir} && git add -A && git commit -q -m baseline --allow-empty && git tag _swegemma_baseline")
+        sh(f"rm -rf /workspace; ln -sfn {self.dir} /workspace")
+
+    def path(self, p):
+        return p if p.startswith("/") else f"/workspace/{p}"
+
+    def run(self, name, a):
+        if name == "run_command":
+            try:
+                r = subprocess.run(["bash", "-lc", a["command"]], cwd="/workspace", capture_output=True, text=True, timeout=120, env=dict(os.environ, PYTHONPATH="/tmp/deps:/workspace"))
+                return trunc((r.stdout or "") + (r.stderr or "")) or f"(exit {r.returncode}, no output)"
+            except subprocess.TimeoutExpired:
+                return "ERROR: command timed out after 120s"
+        if name == "read_file":
+            try:
+                lines = open(self.path(a["path"]), encoding="utf8", errors="replace").read().split("\n")
+            except Exception as e:
+                return f"ERROR: {e}"
+            s, e = int(a.get("start_line") or 1), int(a.get("end_line") or min(len(lines), int(a.get("start_line") or 1) + 199))
+            return trunc("\n".join(f"{i + 1}: {l}" for i, l in enumerate(lines) if s - 1 <= i < e))
+        if name == "edit_file":
+            p = self.path(a["path"])
+            try:
+                txt = open(p, encoding="utf8").read()
+            except Exception as e:
+                return f"ERROR: {e}"
+            old, new = a.get("old_string", ""), a.get("new_string", "")
+            if old and txt.count(old) == 1:
+                open(p, "w", encoding="utf8").write(txt.replace(old, new))
+                return "OK: edit applied"
+            if txt.count(old) > 1:
+                return f"ERROR: old_string matches {txt.count(old)} places; add more context"
+            ol = [l.strip() for l in old.strip().split("\n")]
+            tl = txt.split("\n")
+            for i in range(len(tl) - len(ol) + 1):
+                if [l.strip() for l in tl[i:i + len(ol)]] == ol:
+                    ind = re.match(r"\s*", tl[i]).group(0)
+                    nl = [ind + l.lstrip() if l.strip() else l for l in new.strip().split("\n")]
+                    open(p, "w", encoding="utf8").write("\n".join(tl[:i] + nl + tl[i + len(ol):]))
+                    return "OK: edit applied (flexible match)"
+            return "ERROR: old_string not found"
+        if name == "write_file":
+            p = self.path(a["path"])
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "w", encoding="utf8").write(a.get("content", ""))
+            return "OK: file written"
+        if name == "get_status":
+            return f"tool_calls_used={self.calls} remaining={CONFIG['max_calls'] - self.calls}"
+        if name == "submit_patch":
+            r = subprocess.run("cd /workspace && git add -N . && (git diff --binary _swegemma_baseline)", shell=True, capture_output=True, text=True)
+            self.patch, self.submitted = r.stdout, True
+            files = re.findall(r"^\+\+\+ b/(\S+)", self.patch, flags=re.M)
+            return f"submitted: patch_size={len(self.patch)} files_changed={len(files)}"
+        return f"ERROR: unknown tool {name}"
+
+
+def chat(msgs, max_tokens):
+    body = json.dumps({"messages": msgs, "tools": TOOLS, "temperature": 0.2, "top_p": 0.95, "max_tokens": max_tokens}).encode()
+    return json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=1500))
+
+
+def episode(t, variant):
+    T = Task(t, variant)
+    sysmsg = PROMPTS[variant].replace("{problem_description}", t["problem_statement"])
+    msgs = [{"role": "system", "content": sysmsg}, {"role": "user", "content": "Solve the task described above."}]
+    tr = {"id": t["instance_id"], "variant": variant, "steps": [], "events": []}
+    start, nudges, ptoks = time.time(), 0, 0
+    while True:
+        if time.time() - start > CONFIG["max_minutes"] * 60:
+            tr["events"].append("timeout")
+            break
+        if T.calls >= CONFIG["max_calls"]:
+            tr["events"].append("max_calls")
+            break
+        mt = min(MAXTOK[variant], max(256, 32768 - ptoks - 128))
+        try:
+            r = chat(msgs, mt)
+        except Exception as e:
+            tr["events"].append(f"chat_error:{repr(e)[:200]}")
+            break
+        ch = r["choices"][0]
+        m = ch["message"]
+        u = r.get("usage", {})
+        ptoks = u.get("prompt_tokens", ptoks) + u.get("completion_tokens", 0)
+        step = {"finish": ch["finish_reason"], "prompt_tokens": u.get("prompt_tokens"), "completion_tokens": u.get("completion_tokens"), "content": (m.get("content") or "")[:1500], "reasoning": (m.get("reasoning_content") or "")[:800], "calls": []}
+        if ch["finish_reason"] == "length":
+            tr["events"].append("truncated_output")
+        tcs = m.get("tool_calls") or []
+        msgs.append({k: v for k, v in m.items() if k in ("role", "content", "tool_calls")} | {"content": m.get("content") or ""})
+        if not tcs:
+            tr["steps"].append(step)
+            nudges += 1
+            if nudges > 3:
+                tr["events"].append("no_tool_call_stop")
+                break
+            msgs.append({"role": "user", "content": "Continue working. Use a tool, and call submit_patch when your change is ready."})
+            continue
+        for tc in tcs:
+            name = tc["function"]["name"]
+            try:
+                args = json.loads(tc["function"]["arguments"] or "{}")
+            except Exception:
+                args = None
+            if args is None:
+                out = "ERROR: tool arguments were not valid JSON"
+                tr["events"].append("bad_tool_args")
+            else:
+                if name != "submit_patch" and name != "get_status":
+                    T.calls += 1
+                out = T.run(name, args)
+            step["calls"].append({"name": name, "args": str(args)[:300], "out": out[:300]})
+            msgs.append({"role": "tool", "tool_call_id": tc.get("id", name), "content": out})
+        tr["steps"].append(step)
+        if T.submitted:
+            break
+        if ptoks > 32000:
+            tr["events"].append("context_overflow")
+            break
+    if not T.submitted:
+        r = subprocess.run("cd /workspace && git add -N . && (git diff --binary _swegemma_baseline)", shell=True, capture_output=True, text=True)
+        T.patch = r.stdout
+        tr["events"].append("harness_fallback_patch")
+    gold = set(re.findall(r"^\+\+\+ b/(\S+)", t["patch"], flags=re.M))
+    mine = set(re.findall(r"^\+\+\+ b/(\S+)", T.patch, flags=re.M))
+    tr["metrics"] = {"patch_nonempty": bool(T.patch.strip()), "files_changed": len(mine), "hit_gold_file": bool(gold & mine), "tool_calls": T.calls, "submitted": T.submitted, "seconds": round(time.time() - start), "events": sorted(set(tr["events"]))}
+    # approximate verification
+    tr["metrics"]["verified"] = None
+    try:
+        if T.patch.strip():
+            vd = T.dir + "_v"
+            shutil.rmtree(vd, ignore_errors=True)
+            with tarfile.open(f"{COMP}/snapshots/{t['instance_id']}.tgz") as tf:
+                tf.extractall(vd)
+            open(vd + "/_a.patch", "w").write(T.patch)
+            open(vd + "/_t.patch", "w").write(t["test_patch"])
+            ap = subprocess.run(f"cd {vd} && git apply _a.patch && git apply _t.patch", shell=True, capture_output=True, text=True)
+            if ap.returncode == 0:
+                tests = sorted(set(re.findall(r"^\+\+\+ b/(\S+)", t["test_patch"], flags=re.M)))
+                pr = subprocess.run(f"cd {vd} && PYTHONPATH=/tmp/deps:{vd} python -m pytest -x -q -p no:cacheprovider {' '.join(tests)} 2>&1 | tail -5", shell=True, capture_output=True, text=True, timeout=600)
+                tr["metrics"]["verified"] = ("passed" in pr.stdout and "failed" not in pr.stdout and "error" not in pr.stdout.lower())
+                tr["verify_tail"] = pr.stdout[-600:]
+            else:
+                tr["metrics"]["verified"] = False
+                tr["verify_tail"] = "patch apply failed: " + ap.stderr[-300:]
+    except Exception as e:
+        tr["verify_tail"] = repr(e)[:300]
+    open(f"{W}/patches/{t['instance_id']}_{variant}.patch", "w").write(T.patch)
+    json.dump(tr, open(f"{W}/traces/{t['instance_id']}_{variant}.json", "w"), indent=1)
+    return tr["metrics"]
+
+
+os.makedirs(f"{W}/traces", exist_ok=True)
+os.makedirs(f"{W}/patches", exist_ok=True)
+tasks = {json.loads(l)["instance_id"]: json.loads(l) for l in open(f"{COMP}/tasks.jsonl", encoding="utf8")}
+ids = CONFIG["task_ids"]
+results = []
+for tid in ids:
+    for variant in CONFIG["variants"]:
+        try:
+            m = episode(tasks[tid], variant)
+        except Exception:
+            m = {"error": traceback.format_exc()[-400:]}
+        results.append({"id": tid, "variant": variant, **m})
+        print("RESULT", json.dumps(results[-1]), flush=True)
+        json.dump(results, open(f"{W}/results.json", "w"), indent=1)
+srv.terminate()
