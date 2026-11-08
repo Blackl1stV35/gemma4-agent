@@ -49,7 +49,7 @@ if not errs:
         if ad and not (ROOT / "adapters" / ad).exists(): errs.append(f"adapter {ad} missing")
 if errs:
     print("INVALID"); [print(" -", e) for e in errs]; sys.exit(1)
-out = ROOT.parent / "submission.zip"
+out = ROOT.parent / f"{ROOT.name}.zip"
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for p in sorted(files): z.write(p, p.relative_to(ROOT).as_posix())
 print(f"OK: {len(files)} files, {len(al)} agents, model {models}, wrote {out} ({out.stat().st_size} bytes)")
