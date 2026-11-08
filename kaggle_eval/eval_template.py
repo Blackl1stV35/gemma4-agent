@@ -17,7 +17,9 @@ subprocess.run(f"mkdir -p /tmp/llama && cp -a {BIN}/. /tmp/llama/ && chmod +x /t
 BIN = "/tmp/llama"
 CONFIG = json.loads(r'''__CONFIG__''')
 PROMPTS = {"baseline": json.loads(r'''__PROMPT_BASE__'''), "v4": json.loads(r'''__PROMPT_V4__'''), "v5": json.loads(r'''__PROMPT_V5__''')}
-MAXTOK = {"baseline": 16384, "v4": 16384, "v5": 16384}
+MAXTOK = {"baseline": 16384, "v4": 16384, "v5": 16384, "v4c10k": 10240, "v4c6k": 6144}
+PROMPTS["v4c10k"] = PROMPTS["v4"]
+PROMPTS["v4c6k"] = PROMPTS["v4"]
 
 
 def sh(c, timeout=None):
