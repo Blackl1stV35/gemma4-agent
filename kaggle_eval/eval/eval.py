@@ -17,10 +17,12 @@ def sh(c, timeout=None):
 
 
 # ---------- environment ----------
-os.makedirs("/tmp/deps", exist_ok=True)
-sh(f"pip -q install --no-index --find-links={COMP}/wheels --target /tmp/deps pytest fastapi starlette pydantic httpx requests rich sqlmodel flask jinja2 typer 2>&1 | tail -3")
+sh("python -m venv /tmp/venv && /tmp/venv/bin/pip -q install pytest anyio httpx requests rich fastapi 'starlette==0.52.1' pydantic sqlmodel flask jinja2 typer dirty-equals inline-snapshot python-multipart email-validator pyyaml pytest-httpbin trustme pygments markdown-it-py attrs 2>&1 | tail -3")
+PYBIN = "/tmp/venv/bin/python"
 sh("git config --global user.email a@b.c; git config --global user.name eval; git config --global --add safe.directory '*'")
-gguf = glob.glob(f"{BUILD}/model/**/*.gguf", recursive=True)[0]
+sh("pip -q install huggingface_hub 2>&1 | tail -1")
+from huggingface_hub import hf_hub_download
+gguf = hf_hub_download("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf", local_dir="/tmp/model")
 env = dict(os.environ, LD_LIBRARY_PATH=f"{BUILD}/bin:" + os.environ.get("LD_LIBRARY_PATH", ""))
 sh(f"chmod +x {BUILD}/bin/llama-server")
 srv = subprocess.Popen([f"{BUILD}/bin/llama-server", "-m", gguf, "--jinja", "-c", "32768", "-ngl", "99", "--port", "8080", "--host", "127.0.0.1"], stdout=open("/tmp/server.log", "w"), stderr=subprocess.STDOUT, env=env)
@@ -94,7 +96,7 @@ class Task:
     def run(self, name, a):
         if name == "run_command":
             try:
-                r = subprocess.run(["bash", "-lc", a["command"]], cwd="/workspace", capture_output=True, text=True, timeout=120, env=dict(os.environ, PYTHONPATH="/tmp/deps:/workspace"))
+                r = subprocess.run(["bash", "-lc", a["command"]], cwd="/workspace", capture_output=True, text=True, timeout=120, env=dict(os.environ, PYTHONPATH="/workspace", PATH="/tmp/venv/bin:" + os.environ["PATH"]))
                 return trunc((r.stdout or "") + (r.stderr or "")) or f"(exit {r.returncode}, no output)"
             except subprocess.TimeoutExpired:
                 return "ERROR: command timed out after 120s"
@@ -165,6 +167,13 @@ def chat(msgs, max_tokens):
     body = json.dumps({"messages": msgs, "tools": TOOLS, "temperature": 0.2, "top_p": 0.95, "max_tokens": max_tokens}).encode()
     return json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=1500))
 
+
+
+def test_names(test_patch):
+    """Names of test functions added or touched by test_patch (added lines plus hunk-header context)."""
+    names = set(re.findall(r"^[+]\s*(?:async\s+)?def (test_\w+)", test_patch, flags=re.M))
+    names |= set(re.findall(r"^@@.*@@.*def (test_\w+)", test_patch, flags=re.M))
+    return sorted(names)
 
 def episode(t, variant):
     T = Task(t, variant)
@@ -238,12 +247,14 @@ def episode(t, variant):
             shutil.rmtree(vd, ignore_errors=True)
             with tarfile.open(f"{COMP}/snapshots/{t['instance_id']}.tgz") as tf:
                 tf.extractall(vd)
-            open(vd + "/_a.patch", "w").write(T.patch)
-            open(vd + "/_t.patch", "w").write(t["test_patch"])
+            open(vd + "/_a.patch", "w").write(T.patch.rstrip("\n") + "\n")
+            open(vd + "/_t.patch", "w").write(t["test_patch"].rstrip("\n") + "\n")
             ap = subprocess.run(f"cd {vd} && git apply _a.patch && git apply _t.patch", shell=True, capture_output=True, text=True)
             if ap.returncode == 0:
                 tests = sorted(set(re.findall(r"^\+\+\+ b/(\S+)", t["test_patch"], flags=re.M)))
-                pr = subprocess.run(f"cd {vd} && PYTHONPATH=/tmp/deps:{vd} python -m pytest -x -q -p no:cacheprovider {' '.join(tests)} 2>&1 | tail -5", shell=True, capture_output=True, text=True, timeout=600)
+                names = test_names(t["test_patch"])
+                kexpr = ("-k " + chr(34) + " or ".join(names) + chr(34)) if names else ""
+                pr = subprocess.run(f"cd {vd} && PYTHONSAFEPATH=1 PYTHONPATH={vd} {PYBIN} -s -m pytest -x -q -p no:warnings -p no:cacheprovider {' '.join(tests)} {kexpr} 2>&1 | tail -5", shell=True, capture_output=True, text=True, timeout=600)
                 tr["metrics"]["verified"] = ("passed" in pr.stdout and "failed" not in pr.stdout and "error" not in pr.stdout.lower())
                 tr["verify_tail"] = pr.stdout[-600:]
             else:
