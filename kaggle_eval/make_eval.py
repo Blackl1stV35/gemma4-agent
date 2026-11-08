@@ -18,7 +18,7 @@ base = subprocess.run(["git", "-C", r"D:\gemma4-agent", "show", "dfc4c8e:submiss
 v4 = open(r"D:\gemma4-agent\submission\prompts\system.md", encoding="utf8").read()
 cfg = {"task_ids": ids, "variants": variants, "max_calls": 50, "max_minutes": 25}
 tpl = open(os.path.join(HERE, "eval_template.py"), encoding="utf8").read()
-code = tpl.replace("__CONFIG__", json.dumps(cfg)).replace("__PROMPT_BASE__", json.dumps(base)).replace("__PROMPT_V4__", json.dumps(v4))
+code = tpl.replace("__CONFIG__", json.dumps(cfg)).replace("__PROMPT_BASE__", json.dumps(base)).replace("__PROMPT_V4__", json.dumps(v4)).replace("__PROMPT_V5__", json.dumps(open("D:/gemma4-agent/submission_variants/v5_forager.md", encoding="utf8").read()))
 os.makedirs(out, exist_ok=True)
 open(os.path.join(out, "eval.py"), "w", encoding="utf8").write(code)
 json.dump({"id": "kamolpeen/gemma4-minieval", "title": "gemma4-minieval", "code_file": "eval.py", "language": "python", "kernel_type": "script", "is_private": "true", "enable_gpu": "true", "enable_tpu": "false", "enable_internet": "true", "dataset_sources": [], "competition_sources": ["gemma-4-developer-agent"], "kernel_sources": ["kamolpeen/gemma4-llamacpp-build"], "model_sources": []}, open(os.path.join(out, "kernel-metadata.json"), "w"), indent=1)

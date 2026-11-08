@@ -13,8 +13,8 @@ def sh(c, check=False):
 W = "/kaggle/working"
 sh("nvidia-smi; nvcc --version | tail -2; df -h /kaggle/working | tail -1; free -g | head -2")
 sh(f"cd {W} && git clone --depth 1 https://github.com/ggml-org/llama.cpp")
-sh(f'cd {W}/llama.cpp && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="60;75" -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release > /tmp/cmake.log 2>&1; tail -3 /tmp/cmake.log')
-sh(f"cd {W}/llama.cpp && cmake --build build --config Release -j4 --target llama-server > /tmp/build.log 2>&1; tail -5 /tmp/build.log")
+sh(f'cd {W}/llama.cpp && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release > /tmp/cmake.log 2>&1; tail -25 /tmp/cmake.log')
+sh(f"cd {W}/llama.cpp && cmake --build build --config Release -j4 --target llama-server > /tmp/build.log 2>&1; tail -12 /tmp/build.log")
 os.makedirs(f"{W}/bin", exist_ok=True)
 sh(f"cp {W}/llama.cpp/build/bin/llama-server {W}/bin/ ; cp {W}/llama.cpp/build/bin/*.so* {W}/bin/ 2>/dev/null; ls -la {W}/bin")
 sh(f"cd {W}/llama.cpp && git log -1 --format=%H%n%cd > {W}/llama_commit.txt; cat {W}/llama_commit.txt")

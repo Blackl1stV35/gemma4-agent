@@ -7,8 +7,8 @@ W = "/kaggle/working"
 COMP = "/kaggle/input/gemma-4-developer-agent"
 BUILD = glob.glob("/kaggle/input/*llamacpp-build*")[0]
 CONFIG = json.loads(r'''__CONFIG__''')
-PROMPTS = {"baseline": json.loads(r'''__PROMPT_BASE__'''), "v4": json.loads(r'''__PROMPT_V4__''')}
-MAXTOK = {"baseline": 16384, "v4": 16384}
+PROMPTS = {"baseline": json.loads(r'''__PROMPT_BASE__'''), "v4": json.loads(r'''__PROMPT_V4__'''), "v5": json.loads(r'''__PROMPT_V5__''')}
+MAXTOK = {"baseline": 16384, "v4": 16384, "v5": 16384}
 
 
 def sh(c, timeout=None):
@@ -44,7 +44,14 @@ TOOLS = [
     {"type": "function", "function": {"name": "get_status", "description": "Show tool calls used and remaining.", "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {"name": "submit_patch", "description": "Submit the current git diff as the final patch. Call it last.", "parameters": {"type": "object", "properties": {}}}},
 ]
+TOOLS += [
+    {"type": "function", "function": {"name": "get_code_neighbors", "description": "Callers and callees of a symbol in the code graph. node is a dotted name or short name.", "parameters": {"type": "object", "properties": {"node": {"type": "string"}, "max_neighbors": {"type": "integer"}}, "required": ["node"]}}},
+    {"type": "function", "function": {"name": "search_similar_code", "description": "Symbols with similar embeddings to a given symbol name.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "k": {"type": "integer"}}, "required": ["query"]}}},
+    {"type": "function", "function": {"name": "code_analyzer", "description": "Read-only helper that finds where in the repository a problem lives. Pass the problem text.", "parameters": {"type": "object", "properties": {"task": {"type": "string"}}, "required": ["task"]}}},
+]
 CAP = 5000
+import numpy as np
+
 
 
 def trunc(s):
@@ -61,6 +68,25 @@ class Task:
             tf.extractall(self.dir)
         sh(f"cd {self.dir} && git add -A && git commit -q -m baseline --allow-empty && git tag _swegemma_baseline")
         sh(f"rm -rf /workspace; ln -sfn {self.dir} /workspace")
+        key = f"{t['repo'].split('/')[-1]}_{t['base_commit']}"
+        self.nodes, self.adj, self.emb = [], {}, {}
+        try:
+            g = json.load(open(f"{COMP}/graphs/{key}.json", encoding="utf8"))
+            self.nodes = [n["id"] for n in g["nodes"]]
+            for e in g["edges"]:
+                self.adj.setdefault(e["source"], set()).add(("calls", e["target"]))
+                self.adj.setdefault(e["target"], set()).add(("called_by", e["source"]))
+            z = np.load(f"{COMP}/embeddings/{key}.npz", allow_pickle=True)
+            self.emb = {i: z[i] for i in z.files}
+        except Exception as ex:
+            print("graph load failed", ex, flush=True)
+
+    def resolve(self, q):
+        q = q.strip()
+        if q in self.adj or q in self.emb:
+            return q
+        c = [n for n in self.nodes if n == q or n.endswith("." + q)]
+        return c[0] if c else None
 
     def path(self, p):
         return p if p.startswith("/") else f"/workspace/{p}"
@@ -105,6 +131,26 @@ class Task:
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, "w", encoding="utf8").write(a.get("content", ""))
             return "OK: file written"
+        if name == "get_code_neighbors":
+            n = self.resolve(a.get("node", ""))
+            if not n:
+                return "ERROR: symbol not found in graph"
+            k = int(a.get("max_neighbors") or 10)
+            return trunc("\n".join(f"{rel}: {x}" for rel, x in sorted(self.adj.get(n, []))[:k]) or "(no neighbors)")
+        if name == "search_similar_code":
+            n = self.resolve(a.get("query", ""))
+            if not n or n not in self.emb:
+                return "ERROR: symbol not found in embeddings"
+            v = self.emb[n]
+            sc = sorted(((float(np.dot(v, w) / (np.linalg.norm(v) * np.linalg.norm(w) + 1e-9)), i) for i, w in self.emb.items() if i != n), reverse=True)[: int(a.get("k") or 5)]
+            return "\n".join(f"{i} ({s:.2f})" for s, i in sc)
+        if name == "code_analyzer":
+            ids = list(dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]{4,}", a.get("task", ""))))[:5]
+            out = []
+            for w in ids:
+                r = subprocess.run(["bash", "-lc", f"grep -rn --include=*.py -m3 -F {json.dumps(w)} . | head -4"], cwd="/workspace", capture_output=True, text=True)
+                out.append(r.stdout)
+            return trunc("FILES (grep hits):\n" + "".join(out)[:2500])
         if name == "get_status":
             return f"tool_calls_used={self.calls} remaining={CONFIG['max_calls'] - self.calls}"
         if name == "submit_patch":
