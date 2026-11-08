@@ -12,11 +12,17 @@ for t in tasks:
     if t["instance_id"] in usable:
         by.setdefault(t["repo"].split("/")[-1], []).append(t)
 ids = []
+import random
+rng = random.Random(7)
+mode = sys.argv[4] if len(sys.argv) > 4 else "smallest"
+quota = {"fastapi": n, "rich": n, "requests": max(1, n // 2)} if mode == "random" else {"fastapi": n, "rich": n, "requests": n}
 for repo in ("fastapi", "rich", "requests"):
-    ids += [t["instance_id"] for t in sorted(by.get(repo, []), key=lambda t: len(t["patch"]))[:n]]
+    pool = by.get(repo, [])
+    pick = rng.sample(pool, min(quota[repo], len(pool))) if mode == "random" else sorted(pool, key=lambda t: len(t["patch"]))[:quota[repo]]
+    ids += [t["instance_id"] for t in pick]
 base = subprocess.run(["git", "-C", r"D:\gemma4-agent", "show", "dfc4c8e:submission/prompts/system.md"], capture_output=True, text=True, encoding="utf8").stdout
 v4 = open(r"D:\gemma4-agent\submission\prompts\system.md", encoding="utf8").read()
-cfg = {"task_ids": ids, "variants": variants, "max_calls": 50, "max_minutes": 25}
+cfg = {"task_ids": ids, "variants": variants, "max_calls": 50, "max_minutes": 12}
 tpl = open(os.path.join(HERE, "eval_template.py"), encoding="utf8").read()
 code = tpl.replace("__CONFIG__", json.dumps(cfg)).replace("__PROMPT_BASE__", json.dumps(base)).replace("__PROMPT_V4__", json.dumps(v4)).replace("__PROMPT_V5__", json.dumps(open("D:/gemma4-agent/submission_variants/v5_forager.md", encoding="utf8").read()))
 os.makedirs(out, exist_ok=True)

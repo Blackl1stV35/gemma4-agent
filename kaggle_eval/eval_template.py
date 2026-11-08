@@ -4,8 +4,17 @@ Writes traces and metrics to /kaggle/working."""
 import subprocess, os, sys, json, time, re, shutil, tarfile, urllib.request, glob, traceback
 
 W = "/kaggle/working"
-COMP = "/kaggle/input/gemma-4-developer-agent"
-BUILD = glob.glob("/kaggle/input/*llamacpp-build*")[0]
+def _find(name):
+    r = subprocess.run(f"find /kaggle/input -name {name} 2>/dev/null | head -1", shell=True, capture_output=True, text=True).stdout.strip()
+    return r
+
+
+print(subprocess.run("find /kaggle/input -maxdepth 4 | head -40", shell=True, capture_output=True, text=True).stdout, flush=True)
+COMP = os.path.dirname(_find("tasks.jsonl"))
+BIN = os.path.dirname(_find("llama-server"))
+print("COMP", COMP, "BIN", BIN, flush=True)
+subprocess.run(f"mkdir -p /tmp/llama && cp -a {BIN}/. /tmp/llama/ && chmod +x /tmp/llama/llama-server", shell=True)
+BIN = "/tmp/llama"
 CONFIG = json.loads(r'''__CONFIG__''')
 PROMPTS = {"baseline": json.loads(r'''__PROMPT_BASE__'''), "v4": json.loads(r'''__PROMPT_V4__'''), "v5": json.loads(r'''__PROMPT_V5__''')}
 MAXTOK = {"baseline": 16384, "v4": 16384, "v5": 16384}
@@ -17,15 +26,15 @@ def sh(c, timeout=None):
 
 
 # ---------- environment ----------
-sh("python -m venv /tmp/venv && /tmp/venv/bin/pip -q install pytest anyio httpx requests rich fastapi 'starlette==0.52.1' pydantic sqlmodel flask jinja2 typer dirty-equals inline-snapshot python-multipart email-validator pyyaml pytest-httpbin trustme pygments markdown-it-py attrs 2>&1 | tail -3")
+sh("pip -q install uv 2>&1 | tail -1; uv venv /tmp/venv 2>&1 | tail -1; uv pip install --python /tmp/venv/bin/python pytest anyio httpx requests rich fastapi 'starlette==0.52.1' pydantic sqlmodel flask jinja2 typer dirty-equals inline-snapshot python-multipart email-validator pyyaml pytest-httpbin trustme pygments markdown-it-py attrs 2>&1 | tail -3")
 PYBIN = "/tmp/venv/bin/python"
 sh("git config --global user.email a@b.c; git config --global user.name eval; git config --global --add safe.directory '*'")
 sh("pip -q install huggingface_hub 2>&1 | tail -1")
 from huggingface_hub import hf_hub_download
 gguf = hf_hub_download("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf", local_dir="/tmp/model")
-env = dict(os.environ, LD_LIBRARY_PATH=f"{BUILD}/bin:" + os.environ.get("LD_LIBRARY_PATH", ""))
-sh(f"chmod +x {BUILD}/bin/llama-server")
-srv = subprocess.Popen([f"{BUILD}/bin/llama-server", "-m", gguf, "--jinja", "-c", "32768", "-ngl", "99", "--port", "8080", "--host", "127.0.0.1"], stdout=open("/tmp/server.log", "w"), stderr=subprocess.STDOUT, env=env)
+env = dict(os.environ, LD_LIBRARY_PATH=f"{BIN}:" + os.environ.get("LD_LIBRARY_PATH", ""))
+sh(f"chmod +x {BIN}/llama-server")
+srv = subprocess.Popen([f"{BIN}/llama-server", "-m", gguf, "--jinja", "-c", "32768", "-ngl", "99", "--port", "8080", "--host", "127.0.0.1"], stdout=open("/tmp/server.log", "w"), stderr=subprocess.STDOUT, env=env)
 for i in range(180):
     time.sleep(5)
     try:
@@ -255,7 +264,8 @@ def episode(t, variant):
                 names = test_names(t["test_patch"])
                 kexpr = ("-k " + chr(34) + " or ".join(names) + chr(34)) if names else ""
                 pr = subprocess.run(f"cd {vd} && PYTHONSAFEPATH=1 PYTHONPATH={vd} {PYBIN} -s -m pytest -x -q -p no:warnings -p no:cacheprovider {' '.join(tests)} {kexpr} 2>&1 | tail -5", shell=True, capture_output=True, text=True, timeout=600)
-                tr["metrics"]["verified"] = ("passed" in pr.stdout and "failed" not in pr.stdout and "error" not in pr.stdout.lower())
+                lastl = next((l for l in reversed(pr.stdout.strip().split(chr(10))) if re.search(r"[0-9]+ (passed|failed|error)", l)), "")
+                tr["metrics"]["verified"] = bool(re.search(r"[0-9]+ passed", lastl)) and not re.search(r"[0-9]+ (failed|error)", lastl)
                 tr["verify_tail"] = pr.stdout[-600:]
             else:
                 tr["metrics"]["verified"] = False
