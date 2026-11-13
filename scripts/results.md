@@ -1,6 +1,6 @@
 | ref | date | description | public |
 |---|---|---|---|
-| 58288963 | 2026-11-13 00:10 | E4B v9: v6 without code_analyzer sub-agent (single change from v6) |  |
+| 58288963 | 2026-11-13 00:10 | E4B v9: v6 without code_analyzer sub-agent (single change from v6) | 0.01 |
 | 58254443 | 2026-11-12 00:10 | E4B v8: v6 with main-agent thinking_budget 2048 (single change from v6) | 0.03 |
 | 58218601 | 2026-11-11 00:10 | E4B v6 replicate (unchanged) to measure run-to-run noise | 0.06 |
 | 58194520 | 2026-11-10 09:01 | E4B v7: v6 plus external notes, prediction-error statement before retry, chunked reads (working-memory and moth-metamorphosis inspired) | 0.05 |
