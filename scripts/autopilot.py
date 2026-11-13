@@ -88,8 +88,38 @@ def main():
     log(f"registered {name}: {cand} ({note})")
 
 
+def pdfs_and_push(rows):
+    """Deterministic housekeeping: PDF per submission, results table, commit and push (explicit paths only)."""
+    made = []
+    for r in rows:
+        m = re.search(r"E4B (v\d+)( replicate)?", r.get("description", ""))
+        if not m:
+            continue
+        v, rep = m.group(1), bool(m.group(2))
+        label = f"{v}_replicate" if rep else v
+        out = os.path.join(ROOT, "scripts", f"agent_submission_{label}.pdf")
+        if os.path.exists(out) or v in ("v6",) and not rep and os.path.exists(os.path.join(ROOT, "scripts", "agent_submission_v6.pdf")):
+            continue
+        folder = os.path.join(ROOT, "submission" if v == "v6" else f"submission_{v}")
+        if not os.path.isdir(folder):
+            continue
+        env = dict(os.environ, AGENT_ROOT=folder)
+        sc = r.get("publicScore") or "pending"
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build_agent_pdf.py"), out, f"E4B {label}", f"Kaggle ref {r.get('ref')}; public score {sc}. {r.get('description')}"], env=env, check=False)
+        if os.path.exists(out):
+            made.append(out)
+    lines = ["| ref | date | description | public |", "|---|---|---|---|"] + [f"| {r['ref']} | {r['date'][:16]} | {r['description']} | {r.get('publicScore') or ''} |" for r in rows]
+    open(os.path.join(ROOT, "scripts", "results.md"), "w", encoding="utf8").write(chr(10).join(lines) + chr(10))
+    paths = made + [os.path.join(ROOT, "scripts", "results.md")] + [os.path.join(ROOT, "scripts", f) for f in os.listdir(os.path.join(ROOT, "scripts")) if f.startswith("submit_auto_") and f.endswith(".ps1")]
+    subprocess.run(["git", "-C", ROOT, "add"] + paths, check=False)
+    subprocess.run(["git", "-C", ROOT, "commit", "-q", "-m", "Autopilot: results table and PDFs"+chr(10)*2+"Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"], check=False)
+    subprocess.run(["git", "-C", ROOT, "push", "origin", "HEAD"], check=False)
+    log(f"housekeeping: pdfs {len(made)}")
+
+
 if __name__ == "__main__":
     try:
         main()
+        pdfs_and_push(subs()[0])
     except Exception as e:  # never break the scheduler
         log(f"error: {e!r}")

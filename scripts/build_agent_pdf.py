@@ -1,11 +1,11 @@
 """Build a PDF summary of an agent submission (configuration files and change notes). Usage: python build_agent_pdf.py OUT.pdf "Title" "Notes text" """
 import html, os, subprocess, sys
 
-ROOT = r"D:\gemma4-agent\submission"
+ROOT = os.environ.get("AGENT_ROOT", r"D:\gemma4-agent\submission")
 out = sys.argv[1]
 title = sys.argv[2]
 notes = sys.argv[3] if len(sys.argv) > 3 else ""
-files = ["agent.yaml", "prompts/system.md", "sub_agents/code_analyzer.yaml", "eval_config.yaml"]
+files = [f for f in ["agent.yaml", "prompts/system.md", "sub_agents/code_analyzer.yaml", "eval_config.yaml"] if os.path.exists(os.path.join(ROOT, f))]
 parts = [f"<h1>{html.escape(title)}</h1>", f"<p>{html.escape(notes)}</p>"]
 for f in files:
     txt = open(os.path.join(ROOT, f), encoding="utf8").read()
