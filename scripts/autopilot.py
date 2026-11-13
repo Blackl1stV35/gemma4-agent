@@ -1,12 +1,12 @@
 """Daily autopilot for the E4B Kaggle submissions (runs from a Windows scheduled task at 07:30 Bangkok).
 Reads scores, applies the replicate-aware rule, and registers a Windows task that submits tomorrow's candidate at 07:10 Bangkok.
-Rule: a variant scoring >= 0.15 and not yet replicated is replicated first; otherwise the next unsubmitted variant in QUEUE;
-when the queue is empty, replicate the variant with the best mean score so far (excluding variants scoring <= 0.03 once).
+Rule (2026-11-13, user-chosen option 1): a non-v6 variant scoring >= 0.15 with fewer than two samples is replicated first;
+otherwise the daily slot is an unchanged v6 replicate (upload_v6b) to measure run-to-run noise.
 Never touches credentials: the kaggle CLI reads the user's own environment token."""
 import csv, datetime as dt, io, json, os, re, subprocess, sys
 
 ROOT = r"D:\gemma4-agent"
-QUEUE = ["v9", "v10", "v11"]
+REPLICATE = "v6"  # unchanged package in upload_v6b, the reference for noise measurement
 LOG = os.path.join(ROOT, "scripts", "autopilot.log")
 
 
@@ -57,17 +57,7 @@ def main():
             cand, note = v, "replicate (score >= 0.15)"
             break
     if cand is None:
-        for v in QUEUE:
-            if v not in submitted and v not in queued:
-                cand, note = v, "next in queue"
-                break
-    if cand is None:
-        done = {v: mean(s) for v, s in res.items() if mean(s) is not None}
-        if not done:
-            log("no scored variants; skip")
-            return
-        cand = max(done, key=lambda v: (done[v], -len(res[v])))
-        note = f"replicate best mean ({done[cand]:.3f})"
+        cand, note = REPLICATE, "ongoing v6 replicate (noise measurement)"
     folder = {"v6": "upload_v6b"}.get(cand, f"upload_{cand}")
     zipf = os.path.join(ROOT, folder, "submission.zip")
     if not os.path.exists(zipf):
@@ -96,7 +86,7 @@ def pdfs_and_push(rows):
         if not m:
             continue
         v, rep = m.group(1), bool(m.group(2))
-        label = f"{v}_replicate" if rep else v
+        label = f"{v}_replicate_{r['date'][:10]}" if rep else v
         out = os.path.join(ROOT, "scripts", f"agent_submission_{label}.pdf")
         if os.path.exists(out) or v in ("v6",) and not rep and os.path.exists(os.path.join(ROOT, "scripts", "agent_submission_v6.pdf")):
             continue
@@ -112,7 +102,7 @@ def pdfs_and_push(rows):
     open(os.path.join(ROOT, "scripts", "results.md"), "w", encoding="utf8").write(chr(10).join(lines) + chr(10))
     paths = made + [os.path.join(ROOT, "scripts", "results.md")] + [os.path.join(ROOT, "scripts", f) for f in os.listdir(os.path.join(ROOT, "scripts")) if f.startswith("submit_auto_") and f.endswith(".ps1")]
     subprocess.run(["git", "-C", ROOT, "add"] + paths, check=False)
-    subprocess.run(["git", "-C", ROOT, "commit", "-q", "-m", "Autopilot: results table and PDFs"+chr(10)*2+"Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"], check=False)
+    subprocess.run(["git", "-C", ROOT, "commit", "-q", "-m", "Autopilot: results table and PDFs"+chr(10)*2+"Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"], check=False)
     subprocess.run(["git", "-C", ROOT, "push", "origin", "HEAD"], check=False)
     log(f"housekeeping: pdfs {len(made)}")
 
