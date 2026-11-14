@@ -1,5 +1,6 @@
 | ref | date | description | public |
 |---|---|---|---|
+| 58325382 | 2026-11-14 00:10 | E4B v6 replicate (unchanged, autopilot 2026-11-14): measure noise |  |
 | 58288963 | 2026-11-13 00:10 | E4B v9: v6 without code_analyzer sub-agent (single change from v6) | 0.01 |
 | 58254443 | 2026-11-12 00:10 | E4B v8: v6 with main-agent thinking_budget 2048 (single change from v6) | 0.03 |
 | 58218601 | 2026-11-11 00:10 | E4B v6 replicate (unchanged) to measure run-to-run noise | 0.06 |
