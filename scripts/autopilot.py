@@ -3,10 +3,12 @@ Reads scores, applies the replicate-aware rule, and registers a Windows task tha
 Rule (2026-11-13, user-chosen option 1): a non-v6 variant scoring >= 0.15 with fewer than two samples is replicated first;
 otherwise the daily slot is an unchanged v6 replicate (upload_v6b) to measure run-to-run noise.
 Never touches credentials: the kaggle CLI reads the user's own environment token."""
-import csv, datetime as dt, io, json, os, re, subprocess, sys
+import csv, datetime as dt, io, json, os, random, re, subprocess, sys
 
 ROOT = r"D:\gemma4-agent"
 REPLICATE = "v6"  # unchanged package in upload_v6b, the reference for noise measurement
+CHALLENGERS = ["v12"]  # larger-change variants in queue order; packages in upload_<v>
+MIN_RUNS, MAX_RUNS = 3, 5  # verdict needs >= 3 scored runs; a challenger is retired after 5
 LOG = os.path.join(ROOT, "scripts", "autopilot.log")
 
 
@@ -35,8 +37,47 @@ def mean(xs):
     return sum(xs) / len(xs) if xs else None
 
 
+def boot(xs, n=10000, seed=7):
+    """Mean and 95% bootstrap CI over scored runs (score-level; Kaggle gives only the aggregate)."""
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return None
+    rnd = random.Random(seed)
+    ms = sorted(sum(rnd.choices(xs, k=len(xs))) / len(xs) for _ in range(n))
+    return sum(xs) / len(xs), ms[int(0.025 * n)], ms[int(0.975 * n) - 1]
+
+
+def verdict(c, res):
+    """promoted: CI lower bound above the v6 pooled mean; retired: CI upper bound below it, or 5 runs undecided."""
+    ref = boot(res.get(REPLICATE, []))
+    s = res.get(c, [])
+    done = [x for x in s if x is not None]
+    if ref is None or len(done) < MIN_RUNS:
+        return "running"
+    b = boot(done)
+    if b[1] > ref[0]:
+        return "promoted"
+    if b[2] < ref[0]:
+        return "retired"
+    return "retired" if len(s) >= MAX_RUNS else "running"
+
+
+def stats_md(res):
+    out = ["", "| variant | scored runs | mean | 95% bootstrap CI | verdict |", "|---|---|---|---|---|"]
+    for v in sorted(res, key=lambda k: int(k[1:])):
+        b = boot(res[v])
+        if b:
+            vd = verdict(v, res) if v in CHALLENGERS else ("reference" if v == REPLICATE else "-")
+            out.append(f"| {v} | {len([x for x in res[v] if x is not None])} | {b[0]:.3f} | {b[1]:.3f}-{b[2]:.3f} | {vd} |")
+    return chr(10).join(out) + chr(10)
+
+
 def main():
     rows, res = subs()
+    for v in res:
+        b = boot(res[v])
+        if b:
+            log(f"stats {v}: mean {b[0]:.3f} CI {b[1]:.3f}-{b[2]:.3f} n={len([x for x in res[v] if x is not None])}")
     log(f"scores: {res}")
     submitted = set(res)
     pending_v = {v for v, s in res.items() if any(x is None for x in s)}
@@ -52,9 +93,12 @@ def main():
         log(f"tomorrow already has {already}; nothing to do")
         return
     cand, note = None, ""
-    for v, s in res.items():
-        if v not in ("v6",) and mean(s) is not None and mean(s) >= 0.15 and len([x for x in s if x is not None]) < 2:
-            cand, note = v, "replicate (score >= 0.15)"
+    for c in CHALLENGERS:
+        vd = verdict(c, res)
+        log(f"verdict {c}: {vd}")
+        if vd == "running" and os.path.exists(os.path.join(ROOT, f"upload_{c}", "submission.zip")):
+            k = len(res.get(c, [])) + 1
+            cand, note = c, ("challenger run 1 (larger change)" if k == 1 else f"challenger replicate run {k} (larger change)")
             break
     if cand is None:
         cand, note = REPLICATE, "ongoing v6 replicate (noise measurement)"
@@ -99,7 +143,13 @@ def pdfs_and_push(rows):
         if os.path.exists(out):
             made.append(out)
     lines = ["| ref | date | description | public |", "|---|---|---|---|"] + [f"| {r['ref']} | {r['date'][:16]} | {r['description']} | {r.get('publicScore') or ''} |" for r in rows]
-    open(os.path.join(ROOT, "scripts", "results.md"), "w", encoding="utf8").write(chr(10).join(lines) + chr(10))
+    res = {}
+    for r in rows:
+        m = re.search(r"E4B (v\d+)", r.get("description", ""))
+        if m:
+            sc = r.get("publicScore", "")
+            res.setdefault(m.group(1), []).append(float(sc) if sc not in ("", "None") else None)
+    open(os.path.join(ROOT, "scripts", "results.md"), "w", encoding="utf8").write(chr(10).join(lines) + chr(10) + stats_md(res))
     paths = made + [os.path.join(ROOT, "scripts", "results.md")] + [os.path.join(ROOT, "scripts", f) for f in os.listdir(os.path.join(ROOT, "scripts")) if f.startswith("submit_auto_") and f.endswith(".ps1")]
     subprocess.run(["git", "-C", ROOT, "add"] + paths, check=False)
     subprocess.run(["git", "-C", ROOT, "commit", "-q", "-m", "Autopilot: results table and PDFs"+chr(10)*2+"Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"], check=False)
