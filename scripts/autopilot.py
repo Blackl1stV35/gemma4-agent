@@ -7,7 +7,7 @@ import csv, datetime as dt, io, json, os, random, re, subprocess, sys
 
 ROOT = r"D:\gemma4-agent"
 REPLICATE = "v6"  # unchanged package in upload_v6b, the reference for noise measurement
-CHALLENGERS = ["v12"]  # larger-change variants in queue order; packages in upload_<v>
+CHALLENGERS = ["v12", "v13"]  # larger-change variants in queue order; packages in upload_<v>
 MIN_RUNS, MAX_RUNS = 3, 5  # verdict needs >= 3 scored runs; a challenger is retired after 5
 LOG = os.path.join(ROOT, "scripts", "autopilot.log")
 
