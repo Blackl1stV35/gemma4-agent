@@ -23,3 +23,10 @@
 - `gemma4-autopilot` (07:30 Bangkok daily) decides and registers the next submission, builds PDFs, commits and pushes.
 - `gemma4-check-replicate-3h` logs the newest submission row every 3 hours to `scripts\check_replicate.log`.
 - Do not hold the log open with `tail -F`; it blocks the scheduled write. Poll with `tail -n1` instead.
+
+## Autonomous loop (authorized 2026-11-17, in effect until the stop condition)
+- Loop: each morning after 07:30 Bangkok (autopilot run) -> check Kaggle scores and autopilot.log -> read the verdict -> report -> send the new submission PDF -> stage the next challenger (large changes authorized) -> scan the forum and boards -> update memory.
+- Stop condition: our E4B score is above the top-1 of the small-model board (host notebook ryanholbrook/gemma-4-developer-agent-small-model-leaderboard, E4B+E2B combined; `kaggle kernels output ... -p <dir>`; top-1 was 0.12 on 2026-11-17, so we need 0.13 or more on repeated runs, judged by pooled mean not one lucky run). When reached: pause the loop. A later instruction will open the second phase, beating the total board (all model sizes; top 0.29 on 2026-11-17).
+- Model assignment for workflow agents (set `model` per agent() call): haiku-5.5 for mechanical work (score checks, log reads, PDF and zip builds, forum and leaderboard scans, YAML and package validation); sonnet-5.5 for judgement (designing and writing variants, adversarial review of a variant, interpreting bootstrap results, drafting forum posts). Do the small steps inline.
+- Kaggle channel (authorized): read the discussion, leaderboard and new players every morning and record useful findings. Posting or updating a discussion topic or reply is allowed when there is a substantive finding to share (our noise measurements, replicate method). Posts contain only competition-public facts (no tokens, no private paths, no unreleased packages); use the signed-in browser session, never type credentials.
+- Still unchanged: one submission per UTC day via autopilot, E4B only, push only to own repos without force, no tokens.
