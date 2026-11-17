@@ -1,6 +1,7 @@
 | ref | date | description | public |
 |---|---|---|---|
-| 58406836 | 2026-11-16 00:10 | E4B v6 replicate (autopilot 2026-11-16): ongoing v6 replicate (noise measurement) |  |
+| 58449099 | 2026-11-17 00:10 | E4B v12 (autopilot 2026-11-17): challenger run 1 (larger change) |  |
+| 58406836 | 2026-11-16 00:10 | E4B v6 replicate (autopilot 2026-11-16): ongoing v6 replicate (noise measurement) | 0.08 |
 | 58360927 | 2026-11-15 00:10 | E4B v6 replicate (autopilot 2026-11-15): ongoing v6 replicate (noise measurement) | 0.05 |
 | 58325382 | 2026-11-14 00:10 | E4B v6 replicate (unchanged, autopilot 2026-11-14): measure noise | 0.05 |
 | 58288963 | 2026-11-13 00:10 | E4B v9: v6 without code_analyzer sub-agent (single change from v6) | 0.01 |
@@ -14,7 +15,7 @@
 | variant | scored runs | mean | 95% bootstrap CI | verdict |
 |---|---|---|---|---|
 | v3 | 1 | 0.010 | 0.010-0.010 | - |
-| v6 | 4 | 0.065 | 0.050-0.088 | reference |
+| v6 | 5 | 0.068 | 0.052-0.086 | reference |
 | v7 | 1 | 0.050 | 0.050-0.050 | - |
 | v8 | 1 | 0.030 | 0.030-0.030 | - |
 | v9 | 1 | 0.010 | 0.010-0.010 | - |
