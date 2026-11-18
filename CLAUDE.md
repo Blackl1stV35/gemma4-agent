@@ -30,3 +30,7 @@
 - Model assignment for workflow agents (set `model` per agent() call): haiku-5.5 for mechanical work (score checks, log reads, PDF and zip builds, forum and leaderboard scans, YAML and package validation); sonnet-5.5 for judgement (designing and writing variants, adversarial review of a variant, interpreting bootstrap results, drafting forum posts). Do the small steps inline.
 - Kaggle channel (revised 2026-11-17): full read access to every tab of the competition (overview, data, code, models, discussion, leaderboard, rules) and the community (public notebooks, new players, forum topics); record useful findings daily. Do NOT post, reply, vote or edit in the discussion or any community area. If something seems worth posting, draft it for the user instead.
 - Still unchanged: one submission per UTC day via autopilot, E4B only, push only to own repos without force, no tokens.
+
+## Usage check and autoresume (2026-11-18)
+- At each daily wake, call get_usage first. If the 5-hour window is above 85% or the weekly window above 90%, do only the essentials (score check, PDF, one-line report), skip workflows, and say so. If a limit is hit, sleep until the window's resetsAt and then resume the loop at that step.
+- Autoresume: every wake ends by starting the next background `sleep` until 07:50 Bangkok. If a session ends or a wake is missed, the Windows tasks still submit and run the autopilot; resume by reading autopilot.log and the newest submissions, then catch up (missing PDFs, memory, challenger staging).
