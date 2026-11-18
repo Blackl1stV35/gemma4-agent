@@ -21,7 +21,9 @@
 
 ## Context management (2026-11-18, user: primary model is Haiku 5.5)
 - Haiku 5.5 is the primary model. Routine loop work runs on it inline. For judgement (variant design, adversarial review of a variant, interpreting a verdict), start an Agent subagent with model sonnet and give it file paths and the question, not the conversation.
-- Keep large material out of the main context: full forum posts, leaderboard CSVs, logs and PDFs go to a subagent (model haiku) that returns a short summary of 10 lines or fewer. Browser reads use JavaScript extraction or get_page_text with max_chars of 2000 or less.
+- Keep large material out of the main context: full forum posts, leaderboard CSVs, logs and PDFs go to a subagent (model haiku) that returns a short summary of 10 lines or fewer.
+- Read specific parts first, full text only when needed. For a Kaggle topic, first extract just the title, author, date and the first 600 characters (JavaScript on the page, or get_page_text with max_chars of 800). Read the full text only if the title or excerpt shows a host ruling, a new scoring rule, a result relevant to our noise or variants, or a player whose method we might use. Record the decision in `scripts\kaggle_seen_topics.txt`.
+- For files, read by line range or search (grep) for the needed field before opening the whole file.
 - Keep state in files, not chat: `memory/` notes, `scripts/results.md`, `scripts/kaggle_seen_topics.txt`, the submission log. Update them at each wake, before the context grows large.
 - Check get_usage at each wake. If context is above 50%, save the state to memory first, then continue with a short summary.
 
