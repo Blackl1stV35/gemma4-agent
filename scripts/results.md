@@ -1,6 +1,7 @@
 | ref | date | description | public |
 |---|---|---|---|
-| 58449099 | 2026-11-17 00:10 | E4B v12 (autopilot 2026-11-17): challenger run 1 (larger change) |  |
+| 58486624 | 2026-11-18 00:10 | E4B v12 replicate (autopilot 2026-11-18): challenger replicate run 2 (larger change) |  |
+| 58449099 | 2026-11-17 00:10 | E4B v12 (autopilot 2026-11-17): challenger run 1 (larger change) | 0.06 |
 | 58406836 | 2026-11-16 00:10 | E4B v6 replicate (autopilot 2026-11-16): ongoing v6 replicate (noise measurement) | 0.08 |
 | 58360927 | 2026-11-15 00:10 | E4B v6 replicate (autopilot 2026-11-15): ongoing v6 replicate (noise measurement) | 0.05 |
 | 58325382 | 2026-11-14 00:10 | E4B v6 replicate (unchanged, autopilot 2026-11-14): measure noise | 0.05 |
@@ -19,3 +20,4 @@
 | v7 | 1 | 0.050 | 0.050-0.050 | - |
 | v8 | 1 | 0.030 | 0.030-0.030 | - |
 | v9 | 1 | 0.010 | 0.010-0.010 | - |
+| v12 | 1 | 0.060 | 0.060-0.060 | running |
