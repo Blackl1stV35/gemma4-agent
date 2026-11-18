@@ -19,8 +19,11 @@
 - When no challenger is running, do not replicate v6 once v6 has 5 or more runs; skip the day instead.
 - To add a larger change: stage `submission_vN` and `upload_vN\submission.zip`, then submit it on the next free UTC day.
 
-## Monitoring
-- `gemma4-check-replicate-3h` logs the newest submission row every 3 hours to `scripts\check_replicate.log`.
+## Monitoring and handover (2026-11-18)
+- The Windows tasks keep running unchanged: `gemma4-check-replicate-3h` (3-hourly log), and the one-shot `gemma4-submit-auto-<date>` tasks (07:10 Bangkok), which run `scripts\submit_auto_<date>.ps1`. Keep them.
+- The daily decision and housekeeping that `autopilot.py` did is now Claude's, done at each 07:50 wake: (1) read Kaggle scores and the verdict; (2) build the PDF for each new submission with `scripts\build_agent_pdf.py` and send it; (3) update `scripts\results.md`; (4) decide the next challenger and register tomorrow's `gemma4-submit-auto-<date>` task (copy the format of the latest `submit_auto_*.ps1`); (5) commit and push the explicit paths.
+- Never leave a day without a registered submission. Check at each wake that tomorrow's task exists before sleeping again.
+- `autopilot.py` and its `gemma4-autopilot` task are retired; do not recreate them.
 - Do not hold the log open with `tail -F`; it blocks the scheduled write. Poll with `tail -n1` instead.
 
 ## Autonomous loop (authorized 2026-11-17)
