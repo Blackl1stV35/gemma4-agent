@@ -19,6 +19,11 @@
 - When no challenger is running, do not replicate v6 once v6 has 5 or more runs; skip the day instead.
 - To add a larger change: stage `submission_vN` and `upload_vN\submission.zip`, then submit it on the next free UTC day.
 
+## Storage and migration (2026-11-18, user)
+- Large working data (model weights, snapshots, kernels output) lives on E:, at `E:\gemma4-work\` (E: has about 113 GB free). Weights: `E:\gemma4-work\models\e4b-it\model.safetensors`. Do not put these on D: or C:.
+- The repo stays on D:\gemma4-agent while the scheduled tasks depend on its paths. Do not move it until the competition ends.
+- After the competition: commit everything worth keeping to the user's GitHub (explicit paths, own repos only, no force push), then delete the local copies on D: and E: and the scratch directories, and leave nothing behind. Confirm the list with the user before deleting.
+
 ## Context management (2026-11-18, user: primary model is Haiku 5.5)
 - Haiku 5.5 is the primary model. Routine loop work runs on it inline. For judgement (variant design, adversarial review of a variant, interpreting a verdict), start an Agent subagent with model sonnet and give it file paths and the question, not the conversation.
 - Keep large material out of the main context: full forum posts, leaderboard CSVs, logs and PDFs go to a subagent (model haiku) that returns a short summary of 10 lines or fewer.
