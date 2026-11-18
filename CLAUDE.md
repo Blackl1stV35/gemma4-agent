@@ -11,7 +11,7 @@
 - Commit and push only to the user's own repositories. No force push, no history rewrite, no branch deletion. Stage explicit paths only.
 - Send the user a PDF of each submission's package (`scripts\build_agent_pdf.py`).
 - Single scores are noise (about 0.03 sd). Judge variants by the bootstrap verdict in `scripts\results.md`, never by one run.
-- Kaggle channel: read access to every tab of the competition and the community (overview, data, code, models, discussion, leaderboard, rules, public notebooks, new players, forum topics). Record useful findings daily. Do NOT post, reply, vote or edit anywhere in the discussion or community. If something seems worth posting, draft it for the user instead.
+- Kaggle channel (revised 2026-11-18, user): full autonomous engagement with the competition and community. Read every tab; post and reply in discussions to share our measurements and method, and to ask for and discuss better solutions for our tasks; receive and weigh replies. Do not vote on or edit others' work, and do not post tokens, private paths, unreleased packages or user personal details. Keep posts factual, mark uncertain results as such, and record each post in `scripts\kaggle_seen_topics.txt`.
 
 ## Decision procedure (Claude, in-loop; no script)
 - Reference: v6 replicates (`submission` package in `upload_v6b`), pooled mean with a 95% bootstrap CI.
