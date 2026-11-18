@@ -19,6 +19,12 @@
 - When no challenger is running, do not replicate v6 once v6 has 5 or more runs; skip the day instead.
 - To add a larger change: stage `submission_vN` and `upload_vN\submission.zip`, then submit it on the next free UTC day.
 
+## Context management (2026-11-18, user: primary model is Haiku 5.5)
+- Haiku 5.5 is the primary model. Routine loop work runs on it inline. For judgement (variant design, adversarial review of a variant, interpreting a verdict), start an Agent subagent with model sonnet and give it file paths and the question, not the conversation.
+- Keep large material out of the main context: full forum posts, leaderboard CSVs, logs and PDFs go to a subagent (model haiku) that returns a short summary of 10 lines or fewer. Browser reads use JavaScript extraction or get_page_text with max_chars of 2000 or less.
+- Keep state in files, not chat: `memory/` notes, `scripts/results.md`, `scripts/kaggle_seen_topics.txt`, the submission log. Update them at each wake, before the context grows large.
+- Check get_usage at each wake. If context is above 50%, save the state to memory first, then continue with a short summary.
+
 ## Revisit cadence (2026-11-18)
 - Claude stays awake through a background `sleep` that ends every 3 hours (and the 07:50 daily wake). On each wake: (1) reopen the competition discussion (newest) and leaderboard in the browser pane; (2) compare topic titles with `scripts\kaggle_seen_topics.txt` and report new topics, host rulings and new players; (3) check submission scores and the day's schedule; (4) update the seen-topics file and re-arm the next sleep.
 - Read-only on the Kaggle channel (no posts, replies, votes or edits). Surface host rulings to the user immediately.
