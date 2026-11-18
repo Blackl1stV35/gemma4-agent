@@ -21,7 +21,7 @@
 
 ## Storage and migration (2026-11-18, user)
 - Large working data (model weights, snapshots, kernels output) lives on E:, at `E:\gemma4-work\` (E: has about 113 GB free). Weights: `E:\gemma4-work\models\e4b-it\model.safetensors`. Do not put these on D: or C:.
-- The repo stays on D:\gemma4-agent while the scheduled tasks depend on its paths. Do not move it until the competition ends.
+- The repo stays on E:\gemma4-agent while the scheduled tasks depend on its paths. Do not move it until the competition ends.
 - After the competition: commit everything worth keeping to the user's GitHub (explicit paths, own repos only, no force push), then delete the local copies on D: and E: and the scratch directories, and leave nothing behind. Confirm the list with the user before deleting.
 
 ## Context management (2026-11-18, user: primary model is Haiku 5.5)
