@@ -19,6 +19,10 @@
 - When no challenger is running, do not replicate v6 once v6 has 5 or more runs; skip the day instead.
 - To add a larger change: stage `submission_vN` and `upload_vN\submission.zip`, then submit it on the next free UTC day.
 
+## Revisit cadence (2026-11-18)
+- Claude stays awake through a background `sleep` that ends every 3 hours (and the 07:50 daily wake). On each wake: (1) reopen the competition discussion (newest) and leaderboard in the browser pane; (2) compare topic titles with `scripts\kaggle_seen_topics.txt` and report new topics, host rulings and new players; (3) check submission scores and the day's schedule; (4) update the seen-topics file and re-arm the next sleep.
+- Read-only on the Kaggle channel (no posts, replies, votes or edits). Surface host rulings to the user immediately.
+
 ## Monitoring and handover (2026-11-18)
 - The Windows tasks keep running unchanged: `gemma4-check-replicate-3h` (3-hourly log), and the one-shot `gemma4-submit-auto-<date>` tasks (07:10 Bangkok), which run `scripts\submit_auto_<date>.ps1`. Keep them.
 - The daily decision and housekeeping that `autopilot.py` did is now Claude's, done at each 07:50 wake: (1) read Kaggle scores and the verdict; (2) build the PDF for each new submission with `scripts\build_agent_pdf.py` and send it; (3) update `scripts\results.md`; (4) decide the next challenger and register tomorrow's `gemma4-submit-auto-<date>` task (copy the format of the latest `submit_auto_*.ps1`); (5) commit and push the explicit paths.
