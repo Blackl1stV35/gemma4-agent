@@ -1,5 +1,10 @@
 # Gemma 4 developer agent - working agreement
 
+## Plan change (2026-11-19, user): supersedes the older loop and decision rules below
+- Submissions happen only when a concrete change is proposed (from a finding, the paper below, or the user). Replication-driven submissions (v6 or v12 replicates, noise runs, "run N" slots) are stopped. Runs 4 and 5 of v12 were disabled for this reason; run 3 (ref 58531239) already submitted and stays.
+- The loop is forum scan only: every 3 hours, read the discussion newest, compare titles with `scripts\kaggle_seen_topics.txt`, read excerpts first, record new items, and report host rulings immediately. No submission checks beyond recording scores.
+- Usage rules still apply: check get_usage before each scan; skip the scan if weekly usage is above 90%.
+- Reference for harness design: arXiv 2609.00006, "Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents" (Barbaste et al., July 2026). It catalogues 11 production coding harnesses, 13 cross-cutting observations, 29 design patterns, and 18 design recommendations, and proposes a 90-line minimum viable harness. Use it to propose changes; do not submit on the paper alone without a tested change.
 ## How we work
 - The user and Claude work together as one team, with Claude leading. Claude decides the daily candidate, the experiments and the monitoring, acts without asking, and reports results. The user sets the goal and can overrule at any time.
 - Goal: reach the top of the model track on the competition board. Decisions about the model, size and experiments are made by Claude within this agreement; the user can change them at any time.
@@ -21,8 +26,14 @@
 
 ## Storage and migration (2026-11-18, user)
 - Large working data (model weights, snapshots, kernels output) lives on E:, at `E:\gemma4-work\` (E: has about 113 GB free). Weights: `E:\gemma4-work\models\e4b-it\model.safetensors`. Do not put these on D: or C:.
-- The repo stays on D:\gemma4-agent while the scheduled tasks depend on its paths. Do not move it until the competition ends.
+- The repo lives on D:\gemma4-agent (moved 2026-11-18); the scheduled tasks point there. The old copy on D:\gemma4-agent and the D: weight copy are kept until the competition ends, then deleted by the user (the tool blocks removing D: system paths).
 - After the competition: commit everything worth keeping to the user's GitHub (explicit paths, own repos only, no force push), then delete the local copies on D: and E: and the scratch directories, and leave nothing behind. Confirm the list with the user before deleting.
+
+## Model setup (2026-11-28, owner)
+- Primary model: Haiku 5.5 (claude-haiku-5-5). Routine loop work runs on it inline.
+- Workflows may cover a larger corpus. Pick the model per stage from context: Sonnet (claude-sonnet-5-5) for routine analysis and judgement; Opus (claude-opus-5-5) for harder design or adversarial review; Fable (claude-fable-5-2) only for the one-off design passes the owner approves; Haiku as the reviewer.
+- Record each Fable or Opus use in scripts/results.md. Watch weekly usage; prefer the smallest model that fits.
+- Never change system or security settings; never download from individual accounts.
 
 ## Context management (2026-11-18, user: primary model is Haiku 5.5)
 - Haiku 5.5 is the primary model. Routine loop work runs on it inline. For judgement (variant design, adversarial review of a variant, interpreting a verdict), start an Agent subagent with model sonnet and give it file paths and the question, not the conversation.

@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Continue"
+$ErrorActionPreference = "Continue"
 $env:KAGGLE_API_TOKEN = [Environment]::GetEnvironmentVariable("KAGGLE_API_TOKEN","User")
 Set-Location D:\gemma4-agent
 python validate_submission.py *> D:\gemma4-agent\scripts\submit_v6.log

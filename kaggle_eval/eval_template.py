@@ -16,8 +16,8 @@ print("COMP", COMP, "BIN", BIN, flush=True)
 subprocess.run(f"mkdir -p /tmp/llama && cp -a {BIN}/. /tmp/llama/ && chmod +x /tmp/llama/llama-server", shell=True)
 BIN = "/tmp/llama"
 CONFIG = json.loads(r'''__CONFIG__''')
-PROMPTS = {"baseline": json.loads(r'''__PROMPT_BASE__'''), "v4": json.loads(r'''__PROMPT_V4__'''), "v5": json.loads(r'''__PROMPT_V5__'''), "v7": json.loads(r'''__PROMPT_V7__''')}
-MAXTOK = {"baseline": 16384, "v4": 16384, "v5": 16384, "v7": 16384, "v4c10k": 10240, "v4c6k": 6144}
+PROMPTS = {"baseline": json.loads(r'''__PROMPT_BASE__'''), "v4": json.loads(r'''__PROMPT_V4__'''), "v5": json.loads(r'''__PROMPT_V5__'''), "v7": json.loads(r'''__PROMPT_V7__'''), "v14": json.loads(r'''__PROMPT_V14__'''), "v10": json.loads(r'''__PROMPT_V10__'''), "v15": json.loads(r'''__PROMPT_V15__'''), "v16": json.loads(r'''__PROMPT_V16__'''), "v17": json.loads(r'''__PROMPT_V17__'''), "v18": json.loads(r'''__PROMPT_V18__'''), "v19": json.loads(r'''__PROMPT_V19__'''), "v20": json.loads(r'''__PROMPT_V20__'''), "v21": json.loads(r'''__PROMPT_V21__'''), "v22": json.loads(r'''__PROMPT_V22__'''), "v23": json.loads(r'''__PROMPT_V23__'''), "v24": json.loads(r'''__PROMPT_V24__'''), "v25": json.loads(r'''__PROMPT_V25__'''), "v26": json.loads(r'''__PROMPT_V26__'''), "v27": json.loads(r'''__PROMPT_V27__'''), "v28": json.loads(r'''__PROMPT_V28__'''), "v29": json.loads(r'''__PROMPT_V29__'''), "v30": json.loads(r'''__PROMPT_V30__''')}
+MAXTOK = {"baseline": 16384, "v4": 16384, "v5": 16384, "v7": 16384, "v14": 16384, "v10": 16384, "v15": 16384, "v16": 16384, "v17": 16384, "v18": 16384, "v19": 16384, "v20": 16384, "v21": 16384, "v22": 16384, "v23": 16384, "v24": 16384, "v25": 16384, "v26": 4096, "v27": 16384, "v28": 16384, "v29": 16384, "v30": 16384, "v4c10k": 10240, "v4c6k": 6144}
 PROMPTS["v4c10k"] = PROMPTS["v4"]
 PROMPTS["v4c6k"] = PROMPTS["v4"]
 
@@ -175,7 +175,7 @@ class Task:
 
 
 def chat(msgs, max_tokens):
-    body = json.dumps({"messages": msgs, "tools": TOOLS, "temperature": 0.2, "top_p": 0.95, "max_tokens": max_tokens}).encode()
+    body = json.dumps({"messages": msgs, "tools": TOOLS, "temperature": CONFIG.get("temperature", 0.2), "top_p": 0.95, "max_tokens": max_tokens}).encode()
     return json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=1500))
 
 
