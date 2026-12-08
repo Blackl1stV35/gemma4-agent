@@ -1,0 +1,60 @@
+diff --git a/rich/control.py b/rich/control.py
+index a8a91255..8a542e94 100644
+--- a/rich/control.py
++++ b/rich/control.py
+@@ -12,13 +12,7 @@ from .segment import ControlCode, ControlType, Segment
+ if TYPE_CHECKING:
+     from .console import Console, ConsoleOptions, RenderResult
+ 
+-STRIP_CONTROL_CODES: Final = [
+-    7,  # Bell
+-    8,  # Backspace
+-    11,  # Vertical tab
+-    12,  # Form feed
+-    13,  # Carriage return
+-]
++STRIP_CONTROL_CODES: Final = [i for i in range(32) if i != 27] # Strips \x00 through \x1F, excluding ESC (27)
+ _CONTROL_STRIP_TRANSLATE: Final = {
+     _codepoint: None for _codepoint in STRIP_CONTROL_CODES
+ }
+@@ -36,10 +30,6 @@ CONTROL_CODES_FORMAT: Dict[int, Callable[..., str]] = {
+     ControlType.CARRIAGE_RETURN: lambda: "\r",
+     ControlType.HOME: lambda: "\x1b[H",
+     ControlType.CLEAR: lambda: "\x1b[2J",
+-    ControlType.ENABLE_ALT_SCREEN: lambda: "\x1b[?1049h",
+-    ControlType.DISABLE_ALT_SCREEN: lambda: "\x1b[?1049l",
+-    ControlType.SHOW_CURSOR: lambda: "\x1b[?25h",
+-    ControlType.HIDE_CURSOR: lambda: "\x1b[?25l",
+     ControlType.CURSOR_UP: lambda param: f"\x1b[{param}A",
+     ControlType.CURSOR_DOWN: lambda param: f"\x1b[{param}B",
+     ControlType.CURSOR_FORWARD: lambda param: f"\x1b[{param}C",
+@@ -185,17 +175,19 @@ class Control:
+ 
+ 
+ def strip_control_codes(
+-    text: str, _translate_table: Dict[int, None] = _CONTROL_STRIP_TRANSLATE
++text: str
+ ) -> str:
+-    """Remove control codes from text.
+-
+-    Args:
+-        text (str): A string possibly contain control codes.
+-
+-    Returns:
+-        str: String with control codes removed.
+-    """
+-    return text.translate(_translate_table)
++"""Remove problematic private escape sequences from text.
++    
++Strips sequences starting with ESC (\x1b) followed by characters 0 through ?.
++    
++Args:
++text (str): A string possibly contain control codes.
++        
++Returns:
++str: String with problematic escape sequences removed.
++"""
++return re.sub(r"\x1b[0-\?]", "", text)
+ 
+ 
+ def escape_control_codes(

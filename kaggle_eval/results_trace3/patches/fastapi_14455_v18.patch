@@ -1,0 +1,43 @@
+diff --git a/fastapi/dependencies/models.py b/fastapi/dependencies/models.py
+index 9b545e4e..18e291ec 100644
+--- a/fastapi/dependencies/models.py
++++ b/fastapi/dependencies/models.py
+@@ -28,7 +28,7 @@ def _impartial(func: Callable[..., Any]) -> Callable[..., Any]:
+     return func
+ 
+ 
+-@dataclass
++@dataclass(frozen=True)
+ class SecurityRequirement:
+     security_scheme: SecurityBase
+     scopes: Optional[Sequence[str]] = None
+diff --git a/fastapi/dependencies/utils.py b/fastapi/dependencies/utils.py
+index 1ff35f64..f94cbf86 100644
+--- a/fastapi/dependencies/utils.py
++++ b/fastapi/dependencies/utils.py
+@@ -168,7 +168,24 @@ def get_flat_dependant(
+         flat_dependant.header_params.extend(flat_sub.header_params)
+         flat_dependant.cookie_params.extend(flat_sub.cookie_params)
+         flat_dependant.body_params.extend(flat_sub.body_params)
+-        flat_dependant.security_requirements.extend(flat_sub.security_requirements)
++        new_requirements = flat_sub.security_requirements
++        merged_requirements = {}
++        for req in flat_dependant.security_requirements:
++            merged_requirements[req.security_scheme] = req
++        for req in new_requirements:
++            scheme = req.security_scheme
++            scopes = req.scopes if req.scopes else []
++            if scheme in merged_requirements:
++                existing_req = merged_requirements[scheme]
++                existing_scopes = existing_req.scopes if existing_req.scopes else []
++                combined_scopes = list(set(existing_scopes + scopes))
++                merged_requirements[scheme] = SecurityRequirement(
++                    security_scheme=scheme,
++                    scopes=combined_scopes
++                )
++            else:
++                merged_requirements[scheme] = req
++        flat_dependant.security_requirements = list(merged_requirements.values())
+     return flat_dependant
+ 
+ 

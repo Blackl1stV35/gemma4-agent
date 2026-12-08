@@ -1,0 +1,51 @@
+diff --git a/rich/control.py b/rich/control.py
+index a8a91255..40dd5c4f 100644
+--- a/rich/control.py
++++ b/rich/control.py
+@@ -12,13 +12,7 @@ from .segment import ControlCode, ControlType, Segment
+ if TYPE_CHECKING:
+     from .console import Console, ConsoleOptions, RenderResult
+ 
+-STRIP_CONTROL_CODES: Final = [
+-    7,  # Bell
+-    8,  # Backspace
+-    11,  # Vertical tab
+-    12,  # Form feed
+-    13,  # Carriage return
+-]
++STRIP_CONTROL_CODES: Final = list(range(32))
+ _CONTROL_STRIP_TRANSLATE: Final = {
+     _codepoint: None for _codepoint in STRIP_CONTROL_CODES
+ }
+@@ -195,7 +189,30 @@ def strip_control_codes(
+     Returns:
+         str: String with control codes removed.
+     """
+-    return text.translate(_translate_table)
++    result = []
++    i = 0
++    while i < len(text):
++        char = text[i]
++        
++        # Check for private escape sequences: \x1b0 through \x1b7
++        if char == '\x1b' and i + 1 < len(text):
++            next_char = text[i+1]
++            if 0 <= ord(next_char) <= 7:
++                # Skip the sequence (ESC + control character)
++                i += 2
++                continue
++
++        # Check for single character stripping
++        char_code = ord(char)
++        if char_code in _translate_table:
++            # Skip single control character
++            i += 1
++            continue
++        
++        # Keep the character
++        result.append(char)
++        i += 1
++    return "".join(result)
+ 
+ 
+ def escape_control_codes(

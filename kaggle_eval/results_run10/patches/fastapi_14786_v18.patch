@@ -1,0 +1,65 @@
+diff --git a/fastapi/security/utils.py b/fastapi/security/utils.py
+index 002e68b4..fd349aec 100644
+--- a/fastapi/security/utils.py
++++ b/fastapi/security/utils.py
+@@ -7,4 +7,4 @@ def get_authorization_scheme_param(
+     if not authorization_header_value:
+         return "", ""
+     scheme, _, param = authorization_header_value.partition(" ")
+-    return scheme, param
++    return scheme, param.strip()
+diff --git a/test_app.py b/test_app.py
+new file mode 100644
+index 00000000..0d75ae57
+--- /dev/null
++++ b/test_app.py
+@@ -0,0 +1,16 @@
++from typing import Annotated
++from fastapi import Depends, FastAPI
++from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
++import uvicorn
++
++app = FastAPI()
++security = HTTPBearer()
++
++@app.get("/users/me")
++def read_current_user(
++    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)]
++):
++    return {"scheme": credentials.scheme, "credentials": credentials.credentials}
++
++if __name__ == "__main__":
++    uvicorn.run(app, host="127.0.0.1", port=8000)
+\ No newline at end of file
+diff --git a/test_utils.py b/test_utils.py
+new file mode 100644
+index 00000000..1c2aa44e
+--- /dev/null
++++ b/test_utils.py
+@@ -0,0 +1,18 @@
++from fastapi.security.utils import get_authorization_scheme_param
++
++# Test case 1: Single space (correct)
++assert get_authorization_scheme_param("Bearer xxx") == ("Bearer", "xxx")
++
++# Test case 2: Multiple spaces (should strip)
++assert get_authorization_scheme_param("Bearer   xxx") == ("Bearer", "xxx")
++
++# Test case 3: Trailing whitespace (should strip)
++assert get_authorization_scheme_param("Bearer xxx ") == ("Bearer", "xxx")
++
++# Test case 4: Leading whitespace in parameter (should strip)
++assert get_authorization_scheme_param("Bearer  xxx") == ("Bearer", "xxx")
++
++# Test case 5: Empty input
++assert get_authorization_scheme_param(None) == ("", "")
++
++print("All tests passed!")
+\ No newline at end of file
+diff --git a/uvicorn.pid b/uvicorn.pid
+new file mode 100644
+index 00000000..6ac793b4
+--- /dev/null
++++ b/uvicorn.pid
+@@ -0,0 +1 @@
++325

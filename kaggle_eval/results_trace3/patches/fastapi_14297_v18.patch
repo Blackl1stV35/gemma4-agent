@@ -1,0 +1,33 @@
+diff --git a/fastapi/_compat/v2.py b/fastapi/_compat/v2.py
+index 7196a619..0c6cd4ba 100644
+--- a/fastapi/_compat/v2.py
++++ b/fastapi/_compat/v2.py
+@@ -371,6 +371,28 @@ def copy_field_info(*, field_info: FieldInfo, annotation: Any) -> FieldInfo:
+ 
+ def serialize_sequence_value(*, field: ModelField, value: Any) -> Sequence[Any]:
+     origin_type = get_origin(field.field_info.annotation) or field.field_info.annotation
++    if origin_type is Union:
++        args = get_args(origin_type)
++        sequence_types = [arg for arg in args if arg is not type(None)]
++        sequence_type = next((t for t in sequence_types if get_origin(t) in shared.sequence_types), None)
++        if sequence_type is None:
++            raise TypeError("Union type does not contain a sequence type")
++        origin_type = sequence_type
++        sequence_type = next((t for t in sequence_types if get_origin(t) in shared.sequence_types or t in shared.sequence_types), None)
++        if sequence_type is None:
++            raise TypeError("Union type does not contain a sequence type")
++        origin_type = sequence_type
++    if getattr(origin_type, '__origin__', None) is Union:
++        args = get_args(origin_type)
++        sequence_types = [arg for arg in args if arg is not type(None)]
++        sequence_type = next((t for t in sequence_types if get_origin(t) in shared.sequence_types), None)
++        if sequence_type is None:
++            raise TypeError("Union type does not contain a sequence type")
++        origin_type = sequence_type
++    assert issubclass(origin_type, shared.sequence_types)  # type: ignore[arg-type]
++    return shared.sequence_annotation_to_type[origin_type](value)  # type: ignore[no-any-return]
++    assert issubclass(origin_type, shared.sequence_types)  # type: ignore[arg-type]
++    return shared.sequence_annotation_to_type[origin_type](value)  # type: ignore[no-any-return]
+     assert issubclass(origin_type, shared.sequence_types)  # type: ignore[arg-type]
+     return shared.sequence_annotation_to_type[origin_type](value)  # type: ignore[no-any-return]
+ 

@@ -1,0 +1,102 @@
+{
+ "id": "fastapi_14786",
+ "variant": "v29",
+ "steps": [
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 2796,
+   "completion_tokens": 169,
+   "content": "",
+   "reasoning": "The user wants to fix a bug in `fastapi/security/utils.py` where whitespaces are not stripped from the `Authorization` header credentials.\nThe problem description explicitly mentions the function `get_authorization_scheme_param()` in `fastapi/security/utils.py`.\n\nPlan:\n1. Localize the function `get_authorization_scheme_param` in `fastapi/security/utils.py`.\n2. Create a reproduction script to confirm the bug.\n3. Apply the fix by adding `.strip()` to the parameter extraction.\n4. Verify the fix with the reproduction script and existing tests.",
+   "calls": [
+    {
+     "name": "run_command",
+     "args": "{'command': 'grep -rn \"get_authorization_scheme_param\" fastapi/security/utils.py'}",
+     "out": "4:def get_authorization_scheme_param(\n"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 2856,
+   "completion_tokens": 45,
+   "content": "",
+   "reasoning": "Okay, the function is in `fastapi/security/utils.py`. Let me read the code.",
+   "calls": [
+    {
+     "name": "read_file",
+     "args": "{'path': 'fastapi/security/utils.py'}",
+     "out": "1: from typing import Optional\n2: \n3: \n4: def get_authorization_scheme_param(\n5:     authorization_header_value: Optional[str],\n6: ) -> tuple[str, str]:\n7:     if not authorization_header_value:\n8:         return \"\", \"\"\n9:     scheme, _, param = authorization_header_value.partition(\" \")\n10:     retu"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 2992,
+   "completion_tokens": 396,
+   "content": "",
+   "reasoning": "The issue is that `get_authorization_scheme_param` does not strip whitespace from the `param`.\nThe solution is to change `return scheme, param` to `return scheme, param.strip()`.\n\nPhase 1 complete. Shortlist: `fastapi/security/utils.py` in `get_authorization_scheme_param`.\n\nPhase 2: Repro.",
+   "calls": [
+    {
+     "name": "run_command",
+     "args": "{'command': 'cat <<EOF > /tmp/repro.py\\nfrom fastapi.security.utils import get_authorization_scheme_param\\n\\ndef test_get_authorization_scheme_param():\\n    # Test case 1: Single space (correct)\\n    assert get_authorization_scheme_param(\"Bearer xxx\") == (\"Bearer\", \"xxx\")\\n    \\n    # Test case 2: M",
+     "out": "Test case 2: ('Bearer', '  xxx')\nTest failed!\nError in sitecustomize; set PYTHONVERBOSE for traceback:\nModuleNotFoundError: No module named 'wrapt'\nTraceback (most recent call last):\n  File \"/tmp/repro.py\", line 27, in <module>\n    raise e\n  File \"/tmp/repro.py\", line 23, in <module>\n    test_get_au"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 3479,
+   "completion_tokens": 63,
+   "content": "",
+   "reasoning": "The repro failed as expected. Now I will apply the fix.",
+   "calls": [
+    {
+     "name": "edit_file",
+     "args": "{'new_string': '    return scheme, param.strip()', 'old_string': '    return scheme, param', 'path': 'fastapi/security/utils.py'}",
+     "out": "OK: edit applied"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 3544,
+   "completion_tokens": 38,
+   "content": "",
+   "reasoning": "",
+   "calls": [
+    {
+     "name": "run_command",
+     "args": "{'command': 'cd /workspace && python3 -m py_compile fastapi/security/utils.py && git diff --stat'}",
+     "out": " fastapi/security/utils.py | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\nError in sitecustomize; set PYTHONVERBOSE for traceback:\nModuleNotFoundError: No module named 'wrapt'\n"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 3643,
+   "completion_tokens": 10,
+   "content": "",
+   "reasoning": "",
+   "calls": [
+    {
+     "name": "submit_patch",
+     "args": "{}",
+     "out": "submitted: patch_size=404 files_changed=1"
+    }
+   ]
+  }
+ ],
+ "events": [],
+ "metrics": {
+  "patch_nonempty": true,
+  "files_changed": 1,
+  "hit_gold_file": true,
+  "tool_calls": 5,
+  "submitted": true,
+  "seconds": 90,
+  "events": [],
+  "verified": true
+ },
+ "verify_tail": "Error in sitecustomize; set PYTHONVERBOSE for traceback:\nModuleNotFoundError: No module named 'wrapt'\n[2026-11-28 04:47:30,745] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n.......                                                                  [100%]\n7 passed, 2 deselected in 0.44s\n"
+}

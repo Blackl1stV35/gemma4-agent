@@ -1,0 +1,102 @@
+{
+ "id": "fastapi_14303",
+ "variant": "v18",
+ "steps": [
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 2394,
+   "completion_tokens": 119,
+   "content": "",
+   "reasoning": "The user wants me to fix a bug in FastAPI related to parsing extra parameters passed via `Form()`.\nThe issue is that when multiple values are passed for an extra parameter, only the last value is retained.\n\nThe provided context points to `fastapi/dependencies/utils.py` around lines 901-903.\n\nI will start by reading the relevant file to understand the current implementation.",
+   "calls": [
+    {
+     "name": "read_file",
+     "args": "{'path': 'fastapi/dependencies/utils.py', 'start_line': 901}",
+     "out": "901:                     tg.start_soon(process_fn, sub_value.read)\n902:             value = serialize_sequence_value(field=field, value=results)\n903:         if value is not None:\n904:             values[field.alias] = value\n905:     field_aliases = {field.alias for field in body_fields}\n906:     fo"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 4284,
+   "completion_tokens": 1246,
+   "content": "",
+   "reasoning": "The user wants me to fix a bug where extra parameters passed in a `Form` body with multiple values are only partially captured (only the last value is kept).\n\nThe provided context points to `fastapi/dependencies/utils.py` around lines 901-903, specifically within `_extract_form_body`.\n\nThe relevant code snippet is:\n```python\n906:     for key, value in received_body.items():\n907:         if key not in field_aliases:\n908:             values[key] = value\n909:     return values\n```\nThe description states: \"The problem is in `received_body.items()` - it returns only last value for each key. To fix this we need to iterate over all keys in `received_body` and get the values using `received_body.getlist(key)`:\"\n\nThe suggested fix is:\n```python\n    for key in received_body.keys():\n        if key no",
+   "calls": [
+    {
+     "name": "edit_file",
+     "args": "{'new_string': '    for key in received_body.keys():\\n        if key not in values:\\n            param_values = received_body.getlist(key)\\n            if len(param_values) == 1:\\n                values[key] = param_values[0]\\n            else:\\n                values[key] = param_values', 'old_stri",
+     "out": "OK: edit applied"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 4439,
+   "completion_tokens": 949,
+   "content": "",
+   "reasoning": "The user wants to fix an issue where extra parameters passed in a form body with multiple values are only partially captured (only the last value is kept).\nThe provided context points to `fastapi/dependencies/utils.py` around lines 906-909.\n\nI have identified the relevant code block and applied the suggested fix:\nOld code:\n```python\n    for key, value in received_body.items():\n        if key not in field_aliases:\n            values[key] = value\n```\nNew code:\n```python\n    for key in received_body.keys():\n        if key not in values:\n            param_values = received_body.getlist(key)\n            if len(param_values) == 1:\n                values[key] = param_values[0]\n            else:\n                values[key] = param_values\n```\nThis change implements the logic to handle multiple valu",
+   "calls": [
+    {
+     "name": "write_file",
+     "args": "{'content': 'from fastapi import FastAPI, Form\\nfrom fastapi.testclient import TestClient\\nfrom pydantic import BaseModel\\n\\napp = FastAPI()\\n\\nclass Model(BaseModel):\\n    param: str\\n\\n    model_config = {\"extra\": \"allow\"}\\n\\n@app.post(\"/\")\\nasync def model_with_extra(data: Model = Form()):\\n    r",
+     "out": "OK: file written"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 4701,
+   "completion_tokens": 167,
+   "content": "",
+   "reasoning": "The user wants me to fix a bug where extra parameters passed as a list in a `Form` body are only partially processed.\nI have identified the relevant code in `fastapi/dependencies/utils.py` (lines 906-909).\nI have applied the suggested fix: replacing `received_body.items()` iteration with iterating over keys and using `received_body.getlist(key)` to handle multiple values.\n\nThe fix was applied using `edit_file`.\n\nNow I need to verify the fix by running the provided reproduction script.\n\nThe reproduction script is in `/tmp/repro.py`. I will run it using `run_command`.",
+   "calls": [
+    {
+     "name": "run_command",
+     "args": "{'command': 'python3 /tmp/repro.py'}",
+     "out": "Test passed successfully.\nError in sitecustomize; set PYTHONVERBOSE for traceback:\nModuleNotFoundError: No module named 'wrapt'\n"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 4764,
+   "completion_tokens": 367,
+   "content": "The fix has been applied to `fastapi/dependencies/utils.py` to correctly handle extra parameters passed as lists in the form body by using `received_body.getlist(key)`.\n\nI ran the reproduction script, and the test passed successfully, confirming the fix.\n\n",
+   "reasoning": "The user wants me to fix a bug where extra parameters passed as lists in a `Form` body are only partially processed.\nI have identified the relevant code block in `fastapi/dependencies/utils.py` (lines 906-909) and applied the suggested fix: changing `received_body.items()` iteration to use `received_body.getlist(key)` and handling single vs multiple values.\n\nThe fix was applied using `edit_file`.\n\nNext, I need to verify the fix. I created a reproduction script `/tmp/repro.py` based on the provided example and ran it using `run_command`.\n\nThe output of `run_command` was:\n```\nTest passed successfully.\nError in sitecustomize; set PYTHONVERBOSE for traceback:\nModuleNotFoundError: No module named 'wrapt'\n```\nThe test itself passed (`Test passed successfully.`), which indicates the fix works for",
+   "calls": [
+    {
+     "name": "run_command",
+     "args": "{'command': 'python3 /tmp/repro.py'}",
+     "out": "Test passed successfully.\nError in sitecustomize; set PYTHONVERBOSE for traceback:\nModuleNotFoundError: No module named 'wrapt'\n"
+    }
+   ]
+  },
+  {
+   "finish": "tool_calls",
+   "prompt_tokens": 4887,
+   "completion_tokens": 108,
+   "content": "",
+   "reasoning": "The user wants me to submit the patch now that the fix has been applied and verified.\nI have already performed the necessary steps:\n1. Located the code and identified the problematic section in `fastapi/dependencies/utils.py`.\n2. Applied the fix using `edit_file`.\n3. Reproduced the problem and verified the fix using `/tmp/repro.py` and `run_command`.\n\nThe final step is to call `submit_patch`.",
+   "calls": [
+    {
+     "name": "submit_patch",
+     "args": "{}",
+     "out": "submitted: patch_size=776 files_changed=1"
+    }
+   ]
+  }
+ ],
+ "events": [],
+ "metrics": {
+  "patch_nonempty": true,
+  "files_changed": 1,
+  "hit_gold_file": true,
+  "tool_calls": 5,
+  "submitted": true,
+  "seconds": 61,
+  "events": [],
+  "verified": true
+ },
+ "verify_tail": "Error in sitecustomize; set PYTHONVERBOSE for traceback:\nModuleNotFoundError: No module named 'wrapt'\n[2026-11-21 12:00:39,691] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n...                                                                      [100%]\n3 passed, 3 deselected in 0.45s\n"
+}

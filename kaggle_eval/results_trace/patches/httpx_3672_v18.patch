@@ -1,0 +1,27 @@
+diff --git a/src/httpx/_parsers.py b/src/httpx/_parsers.py
+index 830fccd..2ce273c 100644
+--- a/src/httpx/_parsers.py
++++ b/src/httpx/_parsers.py
+@@ -87,7 +87,8 @@ class HTTPParser:
+         self.stream = stream
+         self.parser = ReadAheadParser(stream)
+         self.mode = {'CLIENT': Mode.CLIENT, 'SERVER': Mode.SERVER}[mode]
+-
++        self.keep_alive = True
++        
+         # Track state...
+         if self.mode == Mode.CLIENT:
+             self.send_state: State = State.SEND_METHOD_LINE
+@@ -379,7 +380,11 @@ class HTTPParser:
+         is_fully_complete = self.send_state == State.DONE and self.recv_state == State.DONE
+         is_keepalive = self.send_keep_alive and self.recv_keep_alive
+ 
+-        if not (is_fully_complete and is_keepalive):
++        if self.mode == Mode.SERVER:
++            if not is_fully_complete:
++                self.close()
++                return
++        elif not (is_fully_complete and is_keepalive):
+             self.close()
+             return
+ 

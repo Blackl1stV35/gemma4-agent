@@ -1,0 +1,45 @@
+diff --git a/rich/console.py b/rich/console.py
+index 0bdce769..68b928c0 100644
+--- a/rich/console.py
++++ b/rich/console.py
+@@ -966,14 +966,16 @@ class Console:
+             return force_color != ""
+ 
+         # Any other value defaults to auto detect
+-        isatty: Optional[Callable[[], bool]] = getattr(self.file, "isatty", None)
+-        try:
+-            return False if isatty is None else isatty()
+-        except ValueError:
+-            # in some situation (at the end of a pytest run for example) isatty() can raise
+-            # ValueError: I/O operation on closed file
+-            # return False because we aren't in a terminal anymore
+-            return False
++        isatty = getattr(self.file, "isatty", None)
++        if callable(isatty):
++            try:
++                return isatty()
++            except ValueError:
++                # in some situation (at the end of a pytest run for example) isatty() can raise
++                # ValueError: I/O operation on closed file
++                # return False because we aren't in a terminal anymore
++                return False
++        return bool(isatty)
+ 
+     @property
+     def is_dumb_terminal(self) -> bool:
+diff --git a/rich/progress.py b/rich/progress.py
+index c2de125a..abb7709c 100644
+--- a/rich/progress.py
++++ b/rich/progress.py
+@@ -223,7 +223,10 @@ class _Reader(RawIOBase, BinaryIO):
+         return self.handle.fileno()
+ 
+     def isatty(self) -> bool:
+-        return self.handle.isatty()
++        isatty = getattr(self.handle, "isatty", None)
++        if callable(isatty):
++            return isatty()
++        return bool(isatty)
+ 
+     @property
+     def mode(self) -> str:

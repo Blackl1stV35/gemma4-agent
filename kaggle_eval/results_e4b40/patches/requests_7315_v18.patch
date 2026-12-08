@@ -1,0 +1,32 @@
+diff --git a/src/requests/adapters.py b/src/requests/adapters.py
+index 98f74465..ba0a4b42 100644
+--- a/src/requests/adapters.py
++++ b/src/requests/adapters.py
+@@ -82,7 +82,7 @@ def _urllib3_request_context(
+ ) -> "(dict[str, typing.Any], dict[str, typing.Any])":
+     host_params = {}
+     pool_kwargs = {}
+-    parsed_request_url = urlparse(request.url)
++    parsed_request_url = urlparse(request.url, allow_empty_path=True)
+     scheme = parsed_request_url.scheme.lower()
+     port = parsed_request_url.port
+ 
+diff --git a/tests/test_adapters.py b/tests/test_adapters.py
+index 6c55d5a1..70b55329 100644
+--- a/tests/test_adapters.py
++++ b/tests/test_adapters.py
+@@ -1,8 +1,10 @@
+ import requests.adapters
+ 
+ 
+-def test_request_url_trims_leading_path_separators():
+-    """See also https://github.com/psf/requests/issues/6643."""
++def test_request_url_preserves_leading_path_separators_for_s3():
++    """Verifies that leading slashes in S3-style URLs are preserved."""
+     a = requests.adapters.HTTPAdapter()
+-    p = requests.Request(method="GET", url="http://127.0.0.1:10000//v:h").prepare()
+-    assert "/v:h" == a.request_url(p, {})
++    # S3 URLs often have double slashes in the path component
++    p = requests.Request(method="GET", url="https://bucket.s3.amazonaws.com//key_with_leading_slash.txt").prepare()
++    # The expected path should include the leading slashes
++    assert "//key_with_leading_slash.txt" == a.request_url(p, {})
